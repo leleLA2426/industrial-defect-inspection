@@ -2,7 +2,7 @@
 
 [![构建和数据库验证](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml/badge.svg)](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml)
 
-本科软件工程实践项目。当前包含 MySQL/SQLite 建表脚本、[单图推理](docs/detector.md)、[虚拟产线](docs/simulator.md)、[数据库与业务服务](docs/services.md) 以及 [Qt 5.12 桌面端主界面（第一批）](docs/desktop.md)。已实现独立 QSS 样式、登录框、六页主窗口框架、实时检测页和良率统计看板页，其余四页预留导航入口供后续批次接入。
+本科软件工程实践项目。当前已完成全部核心工程模块：MySQL 8.0 / SQLite 建表脚本、[单图推理引擎](docs/detector.md)、[双线程虚拟产线压测](docs/simulator.md)、[数据库与三层业务服务](docs/services.md) 以及 [Qt 5.12 桌面端完整六页界面](docs/desktop.md)（登录、实时检测、虚拟模拟压测、缺陷追溯与复核、良率统计看板、产线与任务管理、系统与日志管理）。
 
 ## 工程目录
 
@@ -18,7 +18,11 @@ industrial-defect-inspection/
 │   │   ├── LoginDialog.h/.cpp   登录、首次管理员初始化与离线演示入口
 │   │   ├── MainWindow.h/.cpp    左侧六页导航栏与 QStackedWidget 主框架
 │   │   ├── LivePage.h / .cpp    实时检测画布、阈值联动与实时指标
+│   │   ├── SimulatePage.h/.cpp  虚拟工况扰动预览、压测对比表与 CSV 导出
+│   │   ├── DefectPage.h/.cpp    缺陷记录筛选、标注图预览与人工复核
 │   │   ├── StatsPage.h / .cpp   良率统计看板（饼图/柱状图与近 7 日折线图）
+│   │   ├── TaskPage.h / .cpp    产线与检测任务配置、阈值及状态流转
+│   │   ├── SystemPage.h/.cpp    用户管理（仅管理员）、告警记录与审计日志
 │   │   └── SamplePart.h/.cpp    内置轴承样件生成器
 │   ├── core/               Service 层，检测、复核、告警及推理线程
 │   │   ├── DefectDetector.h

@@ -100,6 +100,23 @@ int main(int argc, char** argv) try
               scalar(db, "SELECT COUNT(*) FROM operation_log WHERE action='UPDATE_THRESHOLDS' "
                          "AND target_id=2 AND JSON_EXTRACT(detail,'$.before.confidence')=0.6") == 1,
               "阈值更新或变更审计失败");
+        const Id newLine = tasks.addLine(admin, {0, rootId, "L-IT-03", "三号测试线", "C区", "IDLE"});
+        rejected([&]{ tasks.editLine(reviewer, {newLine, rootId, "L-IT-03", "越权修改", "C", "RUNNING"}); });
+        tasks.editLine(admin, {newLine, rootId, "L-IT-03", "三号测试线(运行)", "C区", "RUNNING"});
+        const Id newTask = tasks.addTask(admin, {0, newLine, "T-IT-03", "三号线初检", "models/t.onnx", "DRAFT", {}});
+        tasks.editDraft(admin, {newTask, newLine, "T-IT-03", "三号线外观检测", "models/t2.onnx", "DRAFT", {}});
+        tasks.changeStatus(admin, newTask, "DRAFT", "RUNNING");
+        tasks.changeStatus(admin, newTask, "RUNNING", "FINISHED");
+        rejected([&]{ tasks.editDraft(admin, {newTask, newLine, "T-IT-03", "结束后不可改", "models/t3.onnx", "FINISHED", {}}); });
+        AlertService alerts;
+        check(alerts.pending(admin, 10).size() == 2 && alerts.list(admin).size() == 2, "AlertService 查询失败");
+        rejected([&]{ alerts.markSent(reviewer, 2); });
+        alerts.markSent(admin, 2);
+        check(alerts.list(admin, "SENT").size() == 1, "AlertService 状态更新失败");
+        LogService logs;
+        const auto auditNow = QDateTime::currentDateTimeUtc();
+        rejected([&]{ logs.page(reviewer, auditNow.addDays(-1), auditNow.addDays(1), 1, 20); });
+        check(!logs.page(admin, auditNow.addDays(-1), auditNow.addDays(1), 1, 20).isEmpty(), "LogService 审计分页失败");
 
         const auto from = QDateTime::fromString("2026-01-12T00:00:00Z", Qt::ISODate);
         const auto to = from.addDays(1);

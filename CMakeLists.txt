@@ -103,6 +103,7 @@ if(BUILD_GUI)
         src/ui/LoginDialog.cpp src/ui/MainWindow.cpp
         src/ui/SamplePart.cpp src/ui/LivePage.cpp src/ui/StatsPage.cpp
         src/ui/SimulatePage.cpp src/ui/DefectPage.cpp
+        src/ui/TaskPage.cpp src/ui/SystemPage.cpp
         src/core/LiveInspection.cpp)
     set_target_properties(desktop_ui PROPERTIES AUTORCC ON)
     target_link_libraries(desktop_ui PUBLIC inspection_services virtual_line Qt5::Widgets Qt5::Charts Qt5::Concurrent)

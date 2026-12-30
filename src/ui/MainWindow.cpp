@@ -3,6 +3,8 @@
 #include "LivePage.h"
 #include "SimulatePage.h"
 #include "StatsPage.h"
+#include "SystemPage.h"
+#include "TaskPage.h"
 #include <QButtonGroup>
 #include <QHBoxLayout>
 #include <QStackedWidget>
@@ -59,6 +61,8 @@ MainWindow::MainWindow(const ui::Identity& id)
     auto* group = new QButtonGroup(this);
     auto* defects = new DefectReviewPage(id);
     auto* stats = new StatsPage(id);
+    auto* tasks = new TaskPage(id);
+    auto* system = new SystemPage(id);
     for (int i=0;i<names.size();++i) {
         if (i==0 || i==4) {
             if (i) nav->addSpacing(24);
@@ -76,23 +80,16 @@ MainWindow::MainWindow(const ui::Identity& id)
         else if (i==1) pages->addWidget(new SimulatePage(id));
         else if (i==2) pages->addWidget(defects);
         else if (i==3) pages->addWidget(stats);
-        else {
-            auto* page = new QWidget;
-            auto* holder = new QVBoxLayout(page);
-            holder->setAlignment(Qt::AlignCenter);
-            holder->addWidget(ui::label(names[i],"section"),0,Qt::AlignCenter);
-            QString text = "该页面将在后续批次接入";
-            if (i==5 && id.session && id.user.role==Role::Admin)
-                text = "用户管理、告警与审计将在后续批次接入";
-            holder->addWidget(ui::label(text,"muted"),0,Qt::AlignCenter);
-            pages->addWidget(page);
-        }
+        else if (i==4) pages->addWidget(tasks);
+        else pages->addWidget(system);
     }
     connect(group,QOverload<int>::of(&QButtonGroup::buttonClicked),this,[=](int i){
         title->setText(names[i]);
         pages->setCurrentIndex(i);
         if (i==2) defects->refresh();
         if (i==3) stats->refresh();
+        if (i==4) tasks->refresh();
+        if (i==5) system->refresh();
     });
     nav->addStretch();
     auto* user = ui::label("   "+id.user.displayName,"section");

@@ -57,12 +57,16 @@ inline constexpr auto Categories = R"SQL(
 inline constexpr auto Pending =
     "SELECT id,task_id,sample_no,alert_type,channel,message FROM alert_log "
     "WHERE push_status='PENDING' ORDER BY triggered_at,id LIMIT ?";
+inline constexpr auto AlertList =
+    "SELECT id,task_id,sample_no,alert_type,observed_value,threshold_value,message,"
+    "channel,push_status,CAST(triggered_at AS CHAR),CAST(sent_at AS CHAR),error_message "
+    "FROM alert_log WHERE (?='' OR push_status=?) ORDER BY triggered_at DESC,id DESC LIMIT ?";
 inline constexpr auto MarkSent =
     "UPDATE alert_log SET push_status='SENT',sent_at=UTC_TIMESTAMP(3),error_message=NULL "
     "WHERE id=? AND push_status='PENDING'";
 inline constexpr auto MarkFailed =
     "UPDATE alert_log SET push_status='FAILED',error_message=? WHERE id=? AND push_status='PENDING'";
 inline constexpr auto AuditPage =
-    "SELECT id,user_id,action,target_type,target_id,result,detail,operated_at FROM operation_log "
+    "SELECT id,user_id,action,target_type,target_id,result,detail,CAST(operated_at AS CHAR) FROM operation_log "
     "WHERE operated_at>=? AND operated_at<? ORDER BY operated_at DESC,id DESC LIMIT ? OFFSET ?";
 } // namespace moduleSql

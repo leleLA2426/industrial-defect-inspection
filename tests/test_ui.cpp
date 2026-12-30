@@ -11,6 +11,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QThread>
@@ -165,6 +166,12 @@ int main(int argc, char** argv) try
         child<QPushButton>(window, "btnConfirm")->click();
         check(child<QLabel>(window, "defectReviewBadge")->text().contains("已确认"), "演示复核状态未更新");
 
+        // 演示模式下系统页隐藏用户管理标签页
+        child<QPushButton>(window, "navSystem")->click();
+        check(pages->currentIndex() == 5, "系统页导航失败");
+        check(child<QTabWidget>(window, "systemTabs")->count() == 2, "非管理员不应看到用户管理标签页");
+        check(window.findChild<QWidget*>("userAdminTab") == nullptr, "非管理员暴露了用户管理页");
+
         child<QPushButton>(window, "navLive")->click();
         window.resize(1100, 720);
         capture(window, "compact");
@@ -260,7 +267,82 @@ int main(int argc, char** argv) try
         child<QPushButton>(window, "navStats")->click();
         waitFor([&] { return goodLabel->text().toInt() == good + 1 && badLabel->text().toInt() == bad - 1; },
                 "SQLite 误报剔除后看板未联动更新");
+
+        // 产线与任务管理页：新增二号产线与任务并启动
+        child<QPushButton>(window, "navTask")->click();
+        auto* lineTable = child<QTableView>(window, "lineTable");
+        auto* taskTable = child<QTableView>(window, "taskTable");
+        waitFor([&] { return lineTable->model()->rowCount() == 1; }, "SQLite 产线列表加载超时");
+        child<QPushButton>(window, "btnNewLine")->click();
+        child<QLineEdit>(window, "lineCode")->setText("LOCAL-02");
+        child<QLineEdit>(window, "lineName")->setText("二号精密装配线");
+        child<QLineEdit>(window, "lineLocation")->setText("B车间");
+        child<QPushButton>(window, "btnSaveLine")->click();
+        waitFor([&] { return lineTable->model()->rowCount() == 2 && taskTable->model()->rowCount() == 0; },
+                "SQLite 新建产线失败");
+
+        child<QPushButton>(window, "btnNewTask")->click();
+        child<QLineEdit>(window, "taskCode")->setText("LOCAL-T02");
+        child<QLineEdit>(window, "taskName")->setText("端面外观检测");
+        child<QPushButton>(window, "btnSaveTask")->click();
+        waitFor([&] { return taskTable->model()->rowCount() == 1 && child<QPushButton>(window, "btnTaskRun")->isEnabled(); },
+                "SQLite 新建任务失败");
+        child<QPushButton>(window, "btnTaskRun")->click();
+        waitFor([&] { return taskTable->model()->index(0, 5).data().toString() == "运行中"; },
+                "SQLite 启动任务状态未更新");
+        capture(window, "tasks");
+
+        // 系统与日志管理页（管理员视角：3 个标签页全开）
+        child<QPushButton>(window, "navSystem")->click();
+        auto* sysTabs = child<QTabWidget>(window, "systemTabs");
+        check(sysTabs->count() == 3, "管理员应看到用户管理、告警与审计三个标签页");
+        auto* userTable = child<QTableView>(window, "userTable");
+        waitFor([&] { return userTable->model()->rowCount() == 1; }, "管理员用户列表加载超时");
+        const QString inspPassword = QUuid::createUuid().toString();
+        child<QPushButton>(window, "btnNewUser")->click();
+        child<QLineEdit>(window, "userAccount")->setText("inspector1");
+        child<QLineEdit>(window, "userDisplay")->setText("一号质检员");
+        child<QComboBox>(window, "userRole")->setCurrentIndex(1); // 质检员
+        child<QLineEdit>(window, "userPassword")->setText(inspPassword);
+        child<QPushButton>(window, "btnSaveUser")->click();
+        waitFor([&] { return userTable->model()->rowCount() == 2; }, "新建质检员失败");
+        capture(window, "system-users");
+
+        sysTabs->setCurrentIndex(1); // 告警记录
+        auto* alertTable = child<QTableView>(window, "alertTable");
+        waitFor([&] { return alertTable->model()->rowCount() >= 2; }, "告警记录加载超时");
+        capture(window, "system-alerts");
+        child<QPushButton>(window, "btnAlertAck")->click();
+        waitFor([&] { return alertTable->model()->index(0, 5).data().toString() == "已处理"; },
+                "标记告警已处理失败");
+
+        sysTabs->setCurrentIndex(2); // 操作审计日志
+        auto* auditTable = child<QTableView>(window, "auditTable");
+        waitFor([&] { return auditTable->model()->rowCount() >= 5; }, "操作审计日志加载超时");
+        capture(window, "system-audit");
         window.close();
+
+        // 第三段：以质检员角色重新登录，验证权限隔离（隐藏用户管理，产线/任务只读）
+        LoginDialog inspLogin("SQLite");
+        inspLogin.show();
+        child<QLineEdit>(inspLogin, "account")->setText("inspector1");
+        child<QLineEdit>(inspLogin, "password")->setText(inspPassword);
+        child<QPushButton>(inspLogin, "login")->click();
+        waitFor([&] { return inspLogin.result() == QDialog::Accepted; }, "质检员登录超时");
+        check(inspLogin.identity().user.role == Role::Inspector, "质检员角色不匹配");
+
+        MainWindow inspWindow(inspLogin.identity());
+        inspWindow.resize(1360, 840);
+        inspWindow.show();
+        child<QPushButton>(inspWindow, "navSystem")->click();
+        check(child<QTabWidget>(inspWindow, "systemTabs")->count() == 2, "质检员不应看到用户管理页");
+        check(inspWindow.findChild<QWidget*>("userAdminTab") == nullptr, "质检员暴露了用户管理控件");
+        check(inspWindow.findChild<QLabel*>("auditRestricted") != nullptr, "质检员应看到审计权限提示");
+        child<QPushButton>(inspWindow, "navTask")->click();
+        waitFor([&] { return child<QTableView>(inspWindow, "lineTable")->model()->rowCount() == 2; },
+                "质检员产线只读加载超时");
+        check(!child<QPushButton>(inspWindow, "btnSaveLine")->isEnabled(), "质检员不应允许保存产线");
+        inspWindow.close();
     }
 
     QThreadPool::globalInstance()->waitForDone();

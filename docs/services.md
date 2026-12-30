@@ -9,12 +9,12 @@
 | DBManager | 单例配置、QMYSQL / QSQLITE 线程独立连接、参数绑定、事务提交与异常回滚 |
 | UserService | 首次创建管理员、登录、按 ID 或分页查询、创建、更新、重置密码、逻辑删除、权限校验 |
 | DefectService | 限长异步写入、时间与产线和任意缺陷类别联合筛选、分页、人工复核 |
-| TaskService | 已实现 setThresholds 和变更审计。其余产线、任务配置提供接口与 SQL |
+| TaskService | 产线列表/新建/编辑（停用）、任务列表/新建/草稿编辑/状态流转、阈值修改及变更审计 |
 | StatsService | 按时间范围和产线汇总件数、有效框分布和每日良率 |
-| AlertService | AlertDao 已随检测事务写入告警。外部推送、状态回写提供接口与 SQL |
-| LogService | LogDao 已接入登录、用户变更、阈值调整和复核。审计浏览提供接口与 SQL |
+| AlertService | AlertDao 随检测事务自动写入告警；提供待推送/历史列表查询与已处理/失败状态回写 |
+| LogService | LogDao 接入登录、用户变更、产线/任务/阈值调整、复核及告警处理；管理员通过分页入口查询 |
 
-尚未实现的 Service 方法只有声明，后续接入 UI 时再补齐函数体。Qt 主窗口目前不会自动连接数据库或创建用户。
+所有核心业务服务均已实现并接入桌面端界面与 SQLite / MySQL 8.0 集成测试。
 
 ## 构建和连接
 

@@ -45,7 +45,29 @@ int main(int argc, char** argv) try
     if (allLines.good!=1 || allLines.total!=5 || allLines.categories.size()!=2) return 5;
     auto q = sql::exec(DBManager::instance().connection(), "SELECT COUNT(*) FROM alert_log");
     if (!q.next() || q.value(0).toInt()!=2) return 4;
-    std::cout << "SQLite auth, tasks, save, review, alerts and stats passed\n";
+    q.finish();
+
+    TaskService tasks;
+    const Id line2 = tasks.addLine(actor, {0, actor.id(), "LOCAL-02", "二号装配线", "B区", "IDLE"});
+    tasks.editLine(actor, {line2, actor.id(), "LOCAL-02", "二号装配线(升级)", "B区2楼", "RUNNING"});
+    const Id task2 = tasks.addTask(actor, {0, line2, "LOCAL-T02", "端面检测", "models/inspection_sample.onnx", "DRAFT", {}});
+    tasks.editDraft(actor, {task2, line2, "LOCAL-T02", "端面外观检测", "models/inspection_sample.onnx", "DRAFT", {}});
+    tasks.changeStatus(actor, task2, "DRAFT", "RUNNING");
+    tasks.changeStatus(actor, task2, "RUNNING", "PAUSED");
+    tasks.changeStatus(actor, task2, "PAUSED", "FINISHED");
+    if (tasks.lines(actor).size() != 2 || tasks.tasks(actor, line2).first().status != "FINISHED") return 6;
+
+    AlertService alerts;
+    const auto allAlerts = alerts.list(actor);
+    if (allAlerts.size() != 2 || alerts.pending(actor, 10).size() != 2) return 7;
+    alerts.markSent(actor, allAlerts.first().id);
+    if (alerts.pending(actor, 10).size() != 1 || alerts.list(actor, "SENT").size() != 1) return 8;
+
+    LogService logs;
+    const auto entries = logs.page(actor, now.addDays(-1), now.addDays(1), 1, 50);
+    if (entries.size() < 5) return 9;
+
+    std::cout << "SQLite auth, tasks, save, review, alerts, logs and stats passed\n";
     return 0;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

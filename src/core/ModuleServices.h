@@ -41,10 +41,17 @@ public:
 };
 
 struct AlertMessage { Id id, taskId, sampleNo; QString type, channel, message; };
+struct AlertRecord {
+    Id id = 0, taskId = 0, sampleNo = 0;
+    QString type, channel, status, message, errorMessage;
+    double observed = 0, threshold = 0;
+    QDateTime triggeredAt, sentAt;
+};
 class AlertService {
 public:
-    // 触发及入库已接入 DefectService。这里只声明后续推送接口。
+    // 触发及入库已接入 DefectService。这里提供待推送查询、历史浏览与状态回写接口。
     QVector<AlertMessage> pending(const Session&, int limit);
+    QVector<AlertRecord> list(const Session&, QString status = {}, int limit = 100);
     void markSent(const Session&, Id alert);
     void markFailed(const Session&, Id alert, QString reason);
 };
