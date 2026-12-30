@@ -2,7 +2,7 @@
 
 [![构建和数据库验证](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml/badge.svg)](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml)
 
-本科软件工程实践项目。当前包含 MySQL 建表脚本、[单图推理](docs/detector.md)、[虚拟产线](docs/simulator.md) 和 [数据库与业务服务](docs/services.md)。已实现登录授权、用户管理、异步入库、复核、告警写入及操作审计。Qt Widgets 主窗口尚未接入这些模块。
+本科软件工程实践项目。当前包含 MySQL/SQLite 建表脚本、[单图推理](docs/detector.md)、[虚拟产线](docs/simulator.md)、[数据库与业务服务](docs/services.md) 以及 [Qt 5.12 桌面端主界面（第一批）](docs/desktop.md)。已实现独立 QSS 样式、登录框、六页主窗口框架、实时检测页和良率统计看板页，其余四页预留导航入口供后续批次接入。
 
 ## 工程目录
 
@@ -11,11 +11,19 @@ industrial-defect-inspection/
 ├── CMakeLists.txt          构建入口与依赖路径
 ├── README.md
 ├── src/
-│   ├── main.cpp            应用入口和依赖自检
-│   ├── ui/                 展示层，Qt Widgets 窗口与 Qt Charts 图表
+│   ├── main.cpp            应用入口、依赖自检与登录循环
+│   ├── ui/                 展示层，Qt Widgets 窗口、独立 QSS 与 Qt Charts 看板
+│   │   ├── industrial.qss       现代工业浅色/深蓝样式表
+│   │   ├── UiKit.h / .cpp       会话封装、异步任务模板与矢量图标
+│   │   ├── LoginDialog.h/.cpp   登录、首次管理员初始化与离线演示入口
+│   │   ├── MainWindow.h/.cpp    左侧六页导航栏与 QStackedWidget 主框架
+│   │   ├── LivePage.h / .cpp    实时检测画布、阈值联动与实时指标
+│   │   ├── StatsPage.h / .cpp   良率统计看板（饼图/柱状图与近 7 日折线图）
+│   │   └── SamplePart.h/.cpp    内置轴承样件生成器
 │   ├── core/               Service 层，检测、复核、告警及推理线程
 │   │   ├── DefectDetector.h
 │   │   ├── DefectDetector.cpp
+│   │   ├── LiveInspection.h     实时检测 QThread 工作线程
 │   │   ├── UserService.h        身份认证、权限与用户管理
 │   │   ├── DefectService.h      异步入库、分页与复核
 │   │   └── ModuleServices.h     任务、报表、告警与日志接口
@@ -25,19 +33,23 @@ industrial-defect-inspection/
 ├── examples/               可运行的工况示例和工业模型配置模板
 ├── models/                 本地 ONNX 模型，模型权重不入库
 ├── sql/
-│   ├── schema.sql          六张业务表、约束和索引
+│   ├── schema.sql          六张业务表、约束和索引（MySQL 8.0）
+│   ├── sqlite.sql          本地文件模式建表脚本（Qt 5.12 SQLite）
 │   └── seed.sql            测试库样例
 ├── docs/er.md              Mermaid E-R 图源码
 ├── docs/detector.md        推理接口、模型格式与性能说明
 ├── docs/simulator.md       模拟器执行方法与边缘设备压测方案
 ├── docs/services.md        连接配置、角色权限、事务和业务接口
+├── docs/desktop.md         桌面端界面架构、线程解耦与启动说明
 ├── tests/
 │   ├── main_test.cpp       单图命令行示例
 │   ├── test_detector.cpp   推理回归测试
 │   ├── test_simulator.cpp  扰动、过载、取消和统计测试
 │   ├── test_service_units.cpp   密码、权限和事务测试
 │   ├── test_services_mysql.cpp  隔离 MySQL 8.0 集成测试
-│   ├── fixtures/           小型 ONNX 测试图
+│   ├── test_sqlite.cpp     本地 SQLite 认证、入库、复核与统计测试
+│   ├── test_ui.cpp         桌面端离线演示与 SQLite 端到端界面测试
+│   ├── fixtures/           小型 ONNX 测试图与演示样件模型
 │   └── check_schema.sh     数据库正反例测试
 └── .github/workflows/check.yml
 ```
@@ -70,7 +82,7 @@ cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64 `
 cmake --build build-msvc --config Release
 $env:Path = "$qt/bin;$cv/bin;$ort/lib;$env:Path"
 ctest --test-dir build-msvc -C Release --output-on-failure
-./build-msvc/Release/DefectInspection.exe
+./build-msvc/Release/DefectInspection.exe --sqlite
 ```
 
 ### MinGW x64

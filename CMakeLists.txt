@@ -98,13 +98,21 @@ if(BUILD_SIMULATOR)
 endif()
 
 if(BUILD_GUI)
+    add_library(desktop_ui STATIC
+        src/ui/UiKit.cpp src/ui/ui_assets.qrc
+        src/ui/LoginDialog.cpp src/ui/MainWindow.cpp
+        src/ui/SamplePart.cpp src/ui/LivePage.cpp src/ui/StatsPage.cpp
+        src/core/LiveInspection.cpp)
+    set_target_properties(desktop_ui PROPERTIES AUTORCC ON)
+    target_link_libraries(desktop_ui PUBLIC inspection_services Qt5::Widgets Qt5::Charts Qt5::Concurrent)
+    add_custom_command(TARGET desktop_ui POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:desktop_ui>/models"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/inspection_sample.onnx"
+            "$<TARGET_FILE_DIR:desktop_ui>/models/inspection_sample.onnx"
+        VERBATIM)
     add_executable(DefectInspection WIN32 src/main.cpp)
-    set_target_properties(DefectInspection PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
-    target_link_libraries(DefectInspection PRIVATE defect_detector
-        Qt5::Widgets Qt5::Charts Qt5::Sql ONNXRuntime::Runtime)
-    if(BUILD_SERVICES)
-        target_link_libraries(DefectInspection PRIVATE inspection_services)
-    endif()
+    target_link_libraries(DefectInspection PRIVATE desktop_ui ONNXRuntime::Runtime)
 endif()
 
 if(WIN32)
@@ -127,7 +135,10 @@ include(CTest)
 if(BUILD_TESTING)
     if(BUILD_GUI)
         add_test(NAME dependencies COMMAND DefectInspection --check-dependencies)
-        set_tests_properties(dependencies PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        add_executable(test_ui tests/test_ui.cpp)
+        target_link_libraries(test_ui PRIVATE desktop_ui)
+        add_test(NAME desktop COMMAND test_ui)
+        set_tests_properties(dependencies desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
     endif()
     add_executable(test_detector tests/test_detector.cpp)
     target_link_libraries(test_detector PRIVATE defect_detector)

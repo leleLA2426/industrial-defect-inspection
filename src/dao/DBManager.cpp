@@ -6,6 +6,7 @@
 #include <QStandardPaths>
 #include <QSqlError>
 #include <QUuid>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -146,7 +147,18 @@ QSqlQuery sql::exec(QSqlDatabase db, const QString& statement, const QVariantLis
         command.replace("CAST(r.bbox_json AS CHAR CHARACTER SET utf8mb4)", "r.bbox_json");
     }
     if (!q.prepare(command)) fail("预编译失败", q.lastError());
-    for (const auto& arg : args) q.addBindValue(arg);
+    const bool sqlite = db.driverName() == "QSQLITE";
+    for (const auto& arg : args) {
+        // Qt 5.12 的 QSQLITE 未处理 ULongLong，会退化为文本绑定，导致 ?=0 等无列亲和比较恒假。
+        if (sqlite && arg.type() == QVariant::ULongLong) {
+            const quint64 v = arg.toULongLong();
+            if (v > static_cast<quint64>(std::numeric_limits<qint64>::max()))
+                throw std::overflow_error("SQLite 整数参数超出 64 位有符号范围");
+            q.addBindValue(static_cast<qint64>(v));
+        } else {
+            q.addBindValue(arg);
+        }
+    }
     if (!q.exec()) fail("执行数据库语句失败", q.lastError());
     return q;
 }

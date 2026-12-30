@@ -41,6 +41,8 @@ int main(int argc, char** argv) try
     const auto report = StatsService().summary(actor, now.addSecs(-1), now.addSecs(10), line.id);
     if (report.good!=1 || report.total!=5 || report.categories.size()!=2 ||
         report.categories.front().boxes!=4 || report.days.front().fraction!=0.2) return 3;
+    const auto allLines = StatsService().summary(actor, now.addSecs(-1), now.addSecs(10), 0);
+    if (allLines.good!=1 || allLines.total!=5 || allLines.categories.size()!=2) return 5;
     auto q = sql::exec(DBManager::instance().connection(), "SELECT COUNT(*) FROM alert_log");
     if (!q.next() || q.value(0).toInt()!=2) return 4;
     std::cout << "SQLite auth, tasks, save, review, alerts and stats passed\n";

@@ -1,16 +1,20 @@
 #include <QApplication>
 #include "dao/DBManager.h"
-#include <QLabel>
+#include "ui/LoginDialog.h"
+#include "ui/MainWindow.h"
+#include <QThreadPool>
 #include <QSqlDatabase>
 #include <QtCharts/QChart>
 #include <onnxruntime_cxx_api.h>
 #include <opencv2/core.hpp>
 
-// 输入为命令行参数。自检模式以退出码表示结果，普通模式只显示工程入口。
-// 所有对象由当前栈帧管理，Qt 控件先于 QApplication 析构。此处不加载模型或连接数据库。
+// 配置只初始化一次。注销销毁页面和检测线程，再进入新的登录会话。
 int main(int argc, char *argv[])
 {
+    QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+    QApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
     QApplication app(argc, argv);
+    app.setApplicationName("DefectInspection");
     if (app.arguments().contains(QStringLiteral("--check-dependencies"))) {
         // 实际调用各库，避免只检查到头文件却遗漏动态链接或 SQL 驱动问题。
         QtCharts::QChart chart;
@@ -28,10 +32,19 @@ int main(int argc, char *argv[])
         return db.isValid() ? 0 : 3;
     }
 
-    QLabel window(QStringLiteral("工业零部件缺陷检测与管理系统"));
-    window.setWindowTitle(QStringLiteral("工程初始化"));
-    window.setAlignment(Qt::AlignCenter);
-    window.resize(480, 160);
-    window.show();
-    return app.exec();
+    ui::applyStyle(app);
+    const auto cfg=app.arguments().contains("--sqlite") ? DBConfig::localFile() : DBConfig::fromEnvironment();
+    QString error;
+    try { DBManager::instance().configure(cfg); }
+    catch (const std::exception& e) { error=QString::fromUtf8(e.what())+"，可加 --sqlite 启动"; }
+    for (;;) {
+        LoginDialog login(cfg.driver=="QSQLITE" ? "SQLite" : "MySQL",error);
+        if (login.exec()!=QDialog::Accepted) break;
+        MainWindow window(login.identity());
+        window.show();
+        app.exec();
+        if (!window.logoutRequested()) break;
+    }
+    QThreadPool::globalInstance()->waitForDone();
+    return 0;
 }
