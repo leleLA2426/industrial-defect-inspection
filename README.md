@@ -2,7 +2,7 @@
 
 [![构建和数据库验证](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml/badge.svg)](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml)
 
-本科软件工程实践项目。第一步提供 C++17 工程入口、依赖自检、MySQL 建表脚本及演示数据。启动后显示占位窗口。登录、推理、图表和告警推送将在后续步骤实现。
+本科软件工程实践项目。当前包含工程入口、MySQL 建表脚本与测试数据，以及可独立运行的 [DefectDetector 推理库和单图示例](docs/detector.md)。Qt 应用目前显示占位窗口，尚未接入推理线程、登录、图表和告警推送。
 
 ## 工程目录
 
@@ -14,6 +14,8 @@ industrial-defect-inspection/
 │   ├── main.cpp            应用入口和依赖自检
 │   ├── ui/                 展示层，Qt Widgets 窗口与 Qt Charts 图表
 │   ├── core/               Service 层，检测、复核、告警及推理线程
+│   │   ├── DefectDetector.h
+│   │   └── DefectDetector.cpp
 │   ├── dao/                DAO 层，Qt SQL 数据库连接与参数化查询
 │   ├── model/              各层传递的 C++ 数据结构
 │   └── simulator/          产线输入模拟器
@@ -22,7 +24,12 @@ industrial-defect-inspection/
 │   ├── schema.sql          六张业务表、约束和索引
 │   └── seed.sql            测试库样例
 ├── docs/er.md              Mermaid E-R 图源码
-├── tests/check_schema.sh   数据库正反例测试
+├── docs/detector.md        推理接口、模型格式与性能说明
+├── tests/
+│   ├── main_test.cpp       单图命令行示例
+│   ├── test_detector.cpp   推理回归测试
+│   ├── fixtures/           小型 ONNX 测试图
+│   └── check_schema.sh     数据库正反例测试
 └── .github/workflows/check.yml
 ```
 
