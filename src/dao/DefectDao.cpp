@@ -14,6 +14,21 @@ QDateTime timestamp(const QVariant& v)
 
 Id DefectDao::insert(QSqlDatabase db, const DefectInput& input, const QString& boxes)
 {
+    if (db.driverName() == "QSQLITE") {
+        const auto& items = input.detections;
+        const bool ng = !items.empty();
+        auto q = sql::exec(db, "INSERT INTO defect_record(task_id,sample_no,image_path,bbox_json,"
+            "inference_ms,detected_at,review_status,is_defective,defect_class,confidence) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)", {input.taskId,input.sampleNo,input.imagePath,boxes,
+            input.inferenceMs,sql::utc(input.detectedAt),ng ? "PENDING" : "NOT_REQUIRED",int(ng),
+            ng ? QVariant(QString::fromStdString(items.front().className)) : QVariant(),
+            ng ? QVariant(double(items.front().confidence)) : QVariant()});
+        const auto record = q.lastInsertId().toULongLong();
+        for (size_t i=0; i<items.size(); ++i)
+            sql::exec(db,"INSERT INTO defect_box(record_id,position,label) VALUES(?,?,?)",
+                      {record,int(i),QString::fromStdString(items[i].className)});
+        return record;
+    }
     const auto q = sql::exec(db, "INSERT INTO defect_record "
         "(task_id,sample_no,image_path,bbox_json,inference_ms,detected_at,review_status) "
         "VALUES(?,?,?,?,?,?,?)", {input.taskId, input.sampleNo, input.imagePath, boxes,
@@ -40,7 +55,9 @@ DefectPage DefectDao::page(QSqlDatabase db, const DefectFilter& filter, int limi
         params << filter.lineId;
     }
     if (!filter.defectClass.isEmpty()) {
-        where += " AND JSON_CONTAINS(r.bbox_json,JSON_OBJECT('label',CAST(? AS CHAR CHARACTER SET utf8mb4)))";
+        where += db.driverName()=="QSQLITE"
+            ? " AND EXISTS(SELECT 1 FROM defect_box b WHERE b.record_id=r.id AND b.label=?)"
+            : " AND JSON_CONTAINS(r.bbox_json,JSON_OBJECT('label',CAST(? AS CHAR CHARACTER SET utf8mb4)))";
         params << filter.defectClass;
     }
     if (!filter.includeFalsePositives) where += " AND r.review_status<>'FALSE_POSITIVE'";

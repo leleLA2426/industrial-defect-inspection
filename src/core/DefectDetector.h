@@ -50,6 +50,8 @@ public:
 
     // 复制配置并创建新会话。新模型校验成功后才替换旧会话。
     void loadModel(const std::filesystem::path& path, const DetectorConfig& config);
+    // 由检测线程在两帧之间调用，仅更新后处理阈值，避免重新加载模型。
+    void setConfidenceThreshold(float threshold);
 
     // 只读借用 CV_8UC3 图像。返回按置信度降序排列的有效框，无缺陷时返回空数组。
     std::vector<DetectionResult> detect(const cv::Mat& bgr, InferenceMetrics& metrics);

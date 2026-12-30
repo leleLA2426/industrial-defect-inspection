@@ -8,6 +8,9 @@
 int main(int argc, char** argv) try
 {
     QCoreApplication app(argc, argv);
+    if (!Password::verify("检验", "pbkdf2-sha256$600000$000102030405060708090a0b0c0d0e0f$"
+        "a9934f957dc1c0d2a0bf30c8733549c000f7d1048f5306e55d9a16e48b7f3bc4"))
+        throw std::runtime_error("跨平台 PBKDF2 校验失败");
     const QString secret = QStringLiteral("测试口令' 123456");
     const auto a = Password::encode(secret);
     const auto b = Password::encode(secret);
@@ -22,7 +25,7 @@ int main(int argc, char** argv) try
         UserService::allows(Role::Inspector, Permission::ManageUsers) ||
         !UserService::allows(Role::Supervisor, Permission::ManageTasks))
         throw std::runtime_error("角色权限矩阵错误");
-    // SQLite 只用于离线测试 Qt 事务和绑定，正式连接固定为 QMYSQL。
+    // 内存库只用于单连接测试，桌面端使用多线程可共享的文件库。
     if (QSqlDatabase::isDriverAvailable("QSQLITE")) {
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", "unit");

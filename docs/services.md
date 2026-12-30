@@ -6,11 +6,11 @@
 
 | 组件 | 范围 |
 | --- | --- |
-| DBManager | 单例配置、QMYSQL 线程独立连接、参数绑定、事务提交与异常回滚 |
+| DBManager | 单例配置、QMYSQL / QSQLITE 线程独立连接、参数绑定、事务提交与异常回滚 |
 | UserService | 首次创建管理员、登录、按 ID 或分页查询、创建、更新、重置密码、逻辑删除、权限校验 |
 | DefectService | 限长异步写入、时间与产线和任意缺陷类别联合筛选、分页、人工复核 |
 | TaskService | 已实现 setThresholds 和变更审计。其余产线、任务配置提供接口与 SQL |
-| StatsService | 提供仪表盘数据结构和查询 SQL |
+| StatsService | 按时间范围和产线汇总件数、有效框分布和每日良率 |
 | AlertService | AlertDao 已随检测事务写入告警。外部推送、状态回写提供接口与 SQL |
 | LogService | LogDao 已接入登录、用户变更、阈值调整和复核。审计浏览提供接口与 SQL |
 
@@ -18,7 +18,9 @@
 
 ## 构建和连接
 
-`BUILD_SERVICES` 默认跟随 `BUILD_GUI`。单独构建本层可用以下命令。保留项目原有 OpenCV 和 ONNX Runtime 配置，安装 Qt 6 Core、Network、Sql 及 QMYSQL 驱动。Qt Network 提供本地密码派生 API。
+默认驱动为 QMYSQL。可在配置时加 `-DINSPECTION_SQLITE=ON`，或在启动前设置 `$env:INSPECTION_DB_DRIVER="QSQLITE"`。环境变量优先于构建默认值。可用 `INSPECTION_SQLITE_PATH` 指定文件，默认使用应用本地数据目录下的 inspection.sqlite。首次连接自动运行 [本地建表脚本](../sql/sqlite.sql)，首次创建管理员时附带本地示例任务。每个线程单独打开同一文件，启用外键和 WAL。为兼容旧 SQLite，写记录的同一事务维护 defect_box 类型索引。两套库各自独立，切换驱动不迁移数据。
+
+`BUILD_SERVICES` 默认跟随 `BUILD_GUI`。单独构建本层可用以下命令。保留项目原有 OpenCV 和 ONNX Runtime 配置，安装 Qt 5.12.11 Core、Sql 及对应的 SQL 驱动。Linux 另需 libssl-dev。
 
 ```powershell
 cmake -S . -B build-services -G "Visual Studio 17 2022" -A x64 `
@@ -44,7 +46,7 @@ ctest --test-dir build-services -C Release --output-on-failure
 
 初次部署在受信任的初始化流程中调用 `users.bootstrapAdmin(username, displayName, password)`，凭据由操作者输入。首次管理员使用新用户名。种子用户均已禁用，不提供默认密码。若已有设置过密码的管理员，初始化会拒绝再次执行。
 
-每个账号使用独立的 16 字节随机盐，采用 Qt 的 [QPasswordDigestor](https://doc.qt.io/qt-6/qpassworddigestor.html) 计算 PBKDF2-HMAC-SHA256，参数参考 [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。`password_hash` 存储 `pbkdf2-sha256$600000$盐的十六进制$32字节派生值的十六进制`。密码及哈希均不进入 UI 返回对象或操作日志。
+每个账号使用独立的 16 字节随机盐，采用 Windows BCrypt 或 OpenSSL 计算 PBKDF2-HMAC-SHA256，参数参考 [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。`password_hash` 存储 `pbkdf2-sha256$600000$盐的十六进制$32字节派生值的十六进制`。密码及哈希均不进入 UI 返回对象或操作日志。
 
 | 操作 | 管理员 | 质检员 | 产线主管 |
 | --- | --- | --- | --- |
@@ -89,7 +91,7 @@ const Id recordId = pending.get();
 
 - 产线与任务配置使用 Lines、AddLine、EditLine、Tasks、AddTask 和 EditDraft。任务新建时保存模型路径与置信度、NMS、良率、窗口及连续阈值。TaskStatus 绑定新状态、任务 ID 和预期旧状态。
 - [阈值变更](../src/core/TaskThresholds.cpp) 按任务行锁定、更新、读回实际精度、写入前后快照的顺序执行。调用方应在阈值更新后同步调整推理引擎配置。
-- Totals、Daily、Categories 都接受 `{sql::utc(from), sql::utc(until)}`。总数和每日良率按件计算，误报计入良品、漏检计入不良。类别占比按未被剔除的检测框计算，没有类别的漏检不会被虚构成某一类别。比例为 0 到 1，UI 再转换为百分数。
+- Totals、Daily、Categories 都接受 `{sql::utc(from), sql::utc(until), lineId, lineId}`，0 表示全部产线。总数和每日良率按件计算，误报计入良品、漏检计入不良。类别占比按未被剔除的检测框计算，没有类别的漏检不会被虚构成某一类别。比例为 0 到 1，UI 再转换为百分数。
 - 告警通过 Pending、MarkSent、MarkFailed 按待推送状态更新，发送失败的错误文本应先脱敏。AuditPage 绑定起始时间、结束时间、页长、偏移量。写入由业务事务调用 [LogDao](../src/dao/LogDao.cpp)。
 
 ## 测试边界

@@ -1,5 +1,10 @@
 #include "Password.h"
-#include <QPasswordDigestor>
+#ifdef _WIN32
+#include <windows.h>
+#include <bcrypt.h>
+#else
+#include <openssl/evp.h>
+#endif
 #include <QRandomGenerator>
 #include <QStringList>
 #include <array>
@@ -11,9 +16,25 @@ constexpr int keyBytes = 32;
 
 QByteArray derive(const QString& password, const QByteArray& salt)
 {
-    const auto key = QPasswordDigestor::deriveKeyPbkdf2(
-        QCryptographicHash::Sha256, password.toUtf8(), salt, iterations, keyBytes);
-    if (key.size() != keyBytes) throw std::runtime_error("密码派生失败");
+    // Qt 5.12 没有 QPasswordDigestor。沿用原有 UTF-8 输入及 PBKDF2 格式。
+    auto bytes = password.toUtf8();
+    QByteArray key(keyBytes, 0);
+#ifdef _WIN32
+    auto saltBytes = salt;
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG) < 0)
+        throw std::runtime_error("无法打开 SHA-256 提供程序");
+    const auto status = BCryptDeriveKeyPBKDF2(alg, reinterpret_cast<PUCHAR>(bytes.data()), bytes.size(),
+        reinterpret_cast<PUCHAR>(saltBytes.data()), saltBytes.size(), iterations,
+        reinterpret_cast<PUCHAR>(key.data()), keyBytes, 0);
+    BCryptCloseAlgorithmProvider(alg, 0);
+    if (status < 0) throw std::runtime_error("密码派生失败");
+#else
+    if (PKCS5_PBKDF2_HMAC(bytes.constData(), bytes.size(),
+        reinterpret_cast<const unsigned char*>(salt.constData()), salt.size(), iterations,
+        EVP_sha256(), keyBytes, reinterpret_cast<unsigned char*>(key.data())) != 1)
+        throw std::runtime_error("密码派生失败");
+#endif
     return key;
 }
 } // namespace

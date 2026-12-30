@@ -52,6 +52,9 @@ int main(int argc, char** argv) try
 
     const auto results = detector.detect(image, metrics);
     require(results.size() == 3, "同类 NMS、置信度过滤或补边过滤错误");
+    detector.setConfidenceThreshold(0.95f);
+    require(detector.detect(image, metrics).empty(), "动态阈值未生效");
+    detector.setConfidenceThreshold(0.5f);
     require(results[0].className == "dent" && results[0].classId == 1 &&
             near(results[0].confidence, 0.9f), "类别或排序错误");
     require(results[1].classId == 0 && near(results[1].confidence, 0.8f),

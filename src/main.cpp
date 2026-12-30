@@ -1,4 +1,5 @@
 #include <QApplication>
+#include "dao/DBManager.h"
 #include <QLabel>
 #include <QSqlDatabase>
 #include <QtCharts/QChart>
@@ -12,16 +13,18 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     if (app.arguments().contains(QStringLiteral("--check-dependencies"))) {
         // 实际调用各库，避免只检查到头文件却遗漏动态链接或 SQL 驱动问题。
-        QChart chart;
+        QtCharts::QChart chart;
         chart.setTitle(QStringLiteral("Qt Charts"));
         const auto &api = Ort::GetApi();
         if (chart.title().isEmpty() || cv::getVersionMajor() != 4 || !api.CreateEnv)
             return 1;
-        if (!QSqlDatabase::isDriverAvailable(QStringLiteral("QMYSQL"))) {
-            qCritical("QMYSQL driver not found");
+        const auto driver = app.arguments().contains("--sqlite") ?
+            QString("QSQLITE") : DBConfig::fromEnvironment().driver;
+        if (!QSqlDatabase::isDriverAvailable(driver)) {
+            qCritical("SQL driver not found");
             return 2;
         }
-        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QMYSQL"));
+        QSqlDatabase db = QSqlDatabase::addDatabase(driver);
         return db.isValid() ? 0 : 3;
     }
 

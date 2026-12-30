@@ -57,7 +57,7 @@ int main(int argc, char** argv) try
     check(temp.isValid(), "测试目录创建失败");
     std::vector<uchar> bytes;
     cv::imencode(".png", image, bytes);
-    const QByteArray png(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size()));
+    const QByteArray png(reinterpret_cast<const char*>(bytes.data()), int(bytes.size()));
     write(temp.filePath("b.png"), png);
     write(temp.filePath("a,零件.png"), png);
     write(temp.filePath("plan.json"), R"({

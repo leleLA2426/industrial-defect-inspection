@@ -4,10 +4,10 @@
 
 ## 快速运行
 
-命令行程序只依赖 Qt 6 Core、OpenCV 4 和 ONNX Runtime。Windows 下使用配套的 MSVC x64 库。以下示例从项目根目录执行，按实际安装位置修改三个路径。
+命令行程序只依赖 Qt 5.12.11 Core、OpenCV 4 和 ONNX Runtime。Windows 下使用配套的 MSVC x64 库。以下示例从项目根目录执行，按实际安装位置修改三个路径。
 
 ```powershell
-$qt = "D:/Qt/6.8.3/msvc2022_64"
+$qt = "D:/Qt/5.12.11/msvc2017_64"
 $cv = "D:/opencv/build/x64/vc16"
 $ort = "D:/sdk/onnxruntime-win-x64-1.23.2"
 $env:Path = "$qt/bin;$cv/bin;$ort/lib;$env:Path"

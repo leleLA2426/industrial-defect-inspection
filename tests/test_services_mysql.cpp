@@ -71,6 +71,10 @@ int main(int argc, char** argv) try
         check(!users.login("test_admin", "wrong") && !users.login("demo_admin", password) &&
               !users.login("test_admin' OR 'x'='x", password), "错误认证通过");
         const auto admin = users.login("test_admin", password).value();
+        check(users.profile(admin).role == Role::Admin, "登录角色未读取");
+        check(TaskService().lines(admin).size() == 2 && TaskService().tasks(admin,1).size() == 1,
+              "实时检测页产线任务读取失败");
+        check(TaskService().nextSample(admin,1) == 6, "采集序号错误");
         check(admin.id() == rootId, "管理员身份错误");
         const auto uid = users.create(admin, {"tester", "质检'员", Role::Inspector, true}, password);
         const auto inspector = users.login("tester", password).value();
@@ -99,7 +103,11 @@ int main(int argc, char** argv) try
 
         const auto from = QDateTime::fromString("2026-01-12T00:00:00Z", Qt::ISODate);
         const auto to = from.addDays(1);
-        const QVariantList range{sql::utc(from), sql::utc(to)};
+        const QVariantList range{sql::utc(from), sql::utc(to), 0, 0};
+        const auto report = StatsService().summary(admin, from, to, 1);
+        check(report.total == 5 && report.good == 2 && report.categories.size() == 3 &&
+              report.days.size() == 1 && report.days.front().fraction == 0.4 &&
+              StatsService().summary(admin, from, to, 2).total == 0, "按线统计或日期查询错误");
         check(scalar(db, moduleSql::Totals, range) == 5, "逐件统计错误");
         auto categories = sql::exec(db, moduleSql::Categories, range);
         check(categories.next() && categories.value(0).toString() == "scratch" &&

@@ -11,6 +11,8 @@ CMakeUserPresets.json
 *.local.ini
 *.local.json
 *.log
+*.sqlite*
+*.db
 /data/
 /third_party/
 *.onnx

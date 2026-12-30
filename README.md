@@ -44,15 +44,15 @@ industrial-defect-inspection/
 
 UI 调用 Service，Service 通过 DAO 读写数据库。虚拟产线在 `QThread::run()` 中创建并使用推理会话，另由相机线程向限长队列提交图像。UI 可连接 `finished` 信号读取报告。
 
-DAO 在使用连接的线程内创建、使用和释放专属 `QSqlDatabase` 连接。所有外部输入值通过 `QSqlQuery::prepare()` 和 `addBindValue()` 绑定。排序和筛选字段由固定 SQL 指定。数据库连接参数从本机环境变量读取。密码派生使用 Qt Network 的 QPasswordDigestor。
+DAO 在使用连接的线程内创建、使用和释放专属 `QSqlDatabase` 连接。所有外部输入值通过 `QSqlQuery::prepare()` 和 `addBindValue()` 绑定。排序和筛选字段由固定 SQL 指定。数据库连接参数从本机环境变量读取。密码派生使用 系统 BCrypt（Windows）或 OpenSSL（Linux）。
 
 ## Windows 构建
 
-安装 CMake 3.16 或更高版本，具体下限还取决于所选的 Qt 和生成器。使用 Visual Studio 2022 生成器需要 CMake 3.21 或更高版本。安装 Qt 6 Widgets、Charts、SQL、OpenCV 4.x（core、imgproc、imgcodecs、dnn）和 ONNX Runtime C++ SDK。示例选用 x64 CPU 版。
+安装 CMake 3.16 或更高版本，具体下限还取决于所选的 Qt 和生成器。使用 Visual Studio 2022 生成器需要 CMake 3.21 或更高版本。安装 Qt 5.12.11 Widgets、Charts、SQL、Concurrent、OpenCV 4.x（core、imgproc、imgcodecs、dnn、videoio）和 ONNX Runtime C++ SDK。示例选用 x64 CPU 版。
 
 | CMake 缓存变量 | 需要指向的位置 |
 | --- | --- |
-| `QT_ROOT` | 当前编译器对应的 Qt 套件目录，内含 `lib/cmake/Qt6`。使用 Qt Creator 已配置的 Kit 时可省略 |
+| `QT_ROOT` | 当前编译器对应的 Qt 套件目录，内含 `lib/cmake/Qt5`。使用 Qt Creator 已配置的 Kit 时可省略 |
 | `OpenCV_DIR` | 含 `OpenCVConfig.cmake` 的目录 |
 | `ONNXRUNTIME_ROOT` | 含 `include/onnxruntime_cxx_api.h` 和 `lib` 的 SDK 根目录 |
 | `ONNXRUNTIME_INCLUDE_DIR`、`ONNXRUNTIME_LIBRARY`、`ONNXRUNTIME_DLL` | 非标准布局时分别指定头文件目录、导入库文件、运行时 DLL 文件 |
@@ -62,7 +62,7 @@ DAO 在使用连接的线程内创建、使用和释放专属 `QSqlDatabase` 连
 ### MSVC x64
 
 ```powershell
-$qt = "D:/Qt/6.8.3/msvc2022_64"
+$qt = "D:/Qt/5.12.11/msvc2017_64"
 $cv = "D:/opencv/build/x64/vc16"
 $ort = "D:/sdk/onnxruntime-win-x64-1.23.2"
 cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64 `
@@ -75,13 +75,13 @@ ctest --test-dir build-msvc -C Release --output-on-failure
 
 ### MinGW x64
 
-使用 Qt 套件配套的 MinGW，以及用兼容 MinGW 工具链构建的 OpenCV。ONNX Runtime 需要可供 MinGW 链接的导入库和匹配的 DLL。可用 `-DONNXRUNTIME_LIBRARY=.../libonnxruntime.dll.a` 指定文件。不要直接混用 MSVC 的 OpenCV C++ 库。
+以下为路径示例。旧版 GCC 7 缺少标准 C++17 filesystem，需改用支持该标准库的匹配套件或选用上面的 MSVC 配置。使用 Qt 套件配套的 MinGW，以及用兼容 MinGW 工具链构建的 OpenCV。ONNX Runtime 需要可供 MinGW 链接的导入库和匹配的 DLL。可用 `-DONNXRUNTIME_LIBRARY=.../libonnxruntime.dll.a` 指定文件。不要直接混用 MSVC 的 OpenCV C++ 库。
 
 ```powershell
-$qt = "D:/Qt/6.8.3/mingw_64"
+$qt = "D:/Qt/5.12.11/mingw73_64"
 $cv = "D:/sdk/opencv-mingw/install"
 $ort = "D:/sdk/onnxruntime-mingw"
-$env:Path = "D:/Qt/Tools/mingw1310_64/bin;$qt/bin;$cv/bin;$ort/bin;$env:Path"
+$env:Path = "D:/Qt/Tools/mingw730_64/bin;$qt/bin;$cv/bin;$ort/bin;$env:Path"
 cmake -S . -B build-mingw -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release `
   "-DQT_ROOT=$qt" "-DOpenCV_DIR=$cv/lib/cmake/opencv4" "-DONNXRUNTIME_ROOT=$ort"
 cmake --build build-mingw --parallel 4
@@ -90,8 +90,8 @@ ctest --test-dir build-mingw --output-on-failure
 ```
 
 - CMake 找到 `onnxruntime.dll` 后会将其复制到程序旁。以上命令通过当前终端的 PATH 查找 Qt、OpenCV 等依赖。Debug 构建要配套相应的调试库。
-- `Qt6::Sql` 提供 SQL 接口。访问 MySQL 还需同版本、同编译器、同位数的 QMYSQL 插件（Release 下通常为 `plugins/sqldrivers/qsqlmysql.dll`），并让系统能找到该插件依赖的 MySQL 客户端 DLL。可设置 `$env:QT_DEBUG_PLUGINS = "1"` 排查加载失败。
-- 自检调用 Qt Charts、OpenCV、ONNX Runtime，并实例化 QMYSQL 驱动，不连接真实数据库。CMake 3.16 至 3.19 请先进入构建目录，运行 `ctest --output-on-failure`，多配置生成器加 `-C Release`。
+- `Qt5::Sql` 提供 SQL 接口。访问 MySQL 还需同版本、同编译器、同位数的 QMYSQL 插件（Release 下通常为 `plugins/sqldrivers/qsqlmysql.dll`），并让系统能找到该插件依赖的 MySQL 客户端 DLL。可设置 `$env:QT_DEBUG_PLUGINS = "1"` 排查加载失败。
+- 自检调用 Qt Charts、OpenCV、ONNX Runtime，并实例化配置的驱动（默认 QMYSQL），不连接真实数据库。CMake 3.16 至 3.19 请先进入构建目录，运行 `ctest --output-on-failure`，多配置生成器加 `-C Release`。
 
 ## 初始化 MySQL
 

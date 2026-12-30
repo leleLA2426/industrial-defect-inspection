@@ -1,5 +1,9 @@
 #include "DBManager.h"
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QSqlError>
 #include <QUuid>
 #include <stdexcept>
@@ -30,9 +34,20 @@ thread_local ThreadConnection current;
 }
 } // namespace
 
+DBConfig DBConfig::localFile()
+{
+    DBConfig c;
+    c.driver = "QSQLITE";
+    c.database = qEnvironmentVariable("INSPECTION_SQLITE_PATH",
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/inspection.sqlite");
+    return c;
+}
+
 DBConfig DBConfig::fromEnvironment()
 {
     DBConfig c;
+    c.driver = qEnvironmentVariable("INSPECTION_DB_DRIVER", c.driver).toUpper();
+    if (c.driver == "QSQLITE") return localFile();
     c.host = qEnvironmentVariable("INSPECTION_DB_HOST", c.host);
     c.port = qEnvironmentVariable("INSPECTION_DB_PORT", "3306").toInt();
     c.database = qEnvironmentVariable("INSPECTION_DB_NAME", c.database);
@@ -51,8 +66,14 @@ void DBManager::configure(DBConfig config)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (configured_) throw std::logic_error("数据库已初始化");
-    if (config.host.trimmed().isEmpty() || config.database.isEmpty() ||
-        config.username.isEmpty() || config.port < 1 || config.port > 65535)
+    if (config.driver == "QSQLITE") {
+        if (config.database.isEmpty() || config.database == ":memory:" ||
+            !QDir().mkpath(QFileInfo(config.database).absolutePath()))
+            throw std::invalid_argument("请指定可写的 SQLite 文件");
+        config.database = QFileInfo(config.database).absoluteFilePath();
+        Q_INIT_RESOURCE(schema_sqlite);
+    } else if (config.driver != "QMYSQL" || config.host.trimmed().isEmpty() ||
+               config.database.isEmpty() || config.username.isEmpty() || config.port < 1 || config.port > 65535)
         throw std::invalid_argument("数据库配置缺失或端口无效");
     config_ = std::move(config);
     configured_ = true;
@@ -71,11 +92,33 @@ QSqlDatabase DBManager::connection()
         if (!configured_) throw std::logic_error("请先配置数据库");
         config = config_;
     }
-    if (!QSqlDatabase::isDriverAvailable("QMYSQL"))
-        throw std::runtime_error("缺少 Qt QMYSQL 驱动或其客户端依赖");
+    if (!QSqlDatabase::isDriverAvailable(config.driver))
+        throw std::runtime_error(("缺少 Qt 数据库驱动或依赖 " + config.driver).toStdString());
     current.name = "inspection_" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     try {
-        auto db = QSqlDatabase::addDatabase("QMYSQL", current.name);
+        auto db = QSqlDatabase::addDatabase(config.driver, current.name);
+        if (config.driver == "QSQLITE") {
+            db.setDatabaseName(config.database);
+            db.setConnectOptions("QSQLITE_BUSY_TIMEOUT=5000");
+            if (!db.open()) fail("打开 SQLite 失败", db.lastError());
+            sql::exec(db, "PRAGMA foreign_keys=ON");
+            sql::exec(db, "PRAGMA journal_mode=WAL");
+            auto version = sql::exec(db, "PRAGMA user_version");
+            if (!version.next()) throw std::runtime_error("读取 SQLite 版本失败");
+            const int schema = version.value(0).toInt();
+            version.finish();
+            if (schema == 0) {
+                QFile script(":/sql/sqlite.sql");
+                if (!script.open(QIODevice::ReadOnly)) throw std::runtime_error("缺少本地建表脚本");
+                sql::Transaction tx(db);
+                const auto statements = QString::fromUtf8(script.readAll()).split(';', QString::SkipEmptyParts);
+                for (const auto& s : statements)
+                    if (!s.trimmed().isEmpty()) sql::exec(db, s);
+                sql::exec(db, "PRAGMA user_version=1");
+                tx.commit();
+            } else if (schema != 1) throw std::runtime_error("SQLite 库版本不受支持");
+            return db;
+        }
         db.setHostName(config.host);
         db.setPort(config.port);
         db.setDatabaseName(config.database);
@@ -95,7 +138,14 @@ void DBManager::closeCurrentThread() { current.close(); }
 QSqlQuery sql::exec(QSqlDatabase db, const QString& statement, const QVariantList& args)
 {
     QSqlQuery q(db);
-    if (!q.prepare(statement)) fail("预编译失败", q.lastError());
+    QString command = statement;
+    if (db.driverName() == "QSQLITE") {
+        // SQLite 由文件事务负责并发控制，没有 MySQL 的行锁语法。
+        command.remove(" FOR UPDATE").remove(" FOR SHARE");
+        command.replace("UTC_TIMESTAMP(3)", "strftime('%Y-%m-%d %H:%M:%f','now')");
+        command.replace("CAST(r.bbox_json AS CHAR CHARACTER SET utf8mb4)", "r.bbox_json");
+    }
+    if (!q.prepare(command)) fail("预编译失败", q.lastError());
     for (const auto& arg : args) q.addBindValue(arg);
     if (!q.exec()) fail("执行数据库语句失败", q.lastError());
     return q;

@@ -20,6 +20,7 @@ public:
     Id addLine(const Session&, const LineConfig&);
     void editLine(const Session&, const LineConfig&);
     QVector<TaskConfig> tasks(const Session&, Id line);
+    Id nextSample(const Session&, Id task);
     Id addTask(const Session&, const TaskConfig&);
     void editDraft(const Session&, const TaskConfig&);
     void changeStatus(const Session&, Id task, QString before, QString after);
@@ -36,7 +37,7 @@ struct Dashboard {
 };
 class StatsService {
 public:
-    Dashboard summary(const Session&, QDateTime from, QDateTime until);
+    Dashboard summary(const Session&, QDateTime from, QDateTime until, Id line = 0);
 };
 
 struct AlertMessage { Id id, taskId, sampleNo; QString type, channel, message; };

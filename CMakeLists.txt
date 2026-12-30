@@ -4,14 +4,15 @@ project(IndustrialDefectInspection VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+option(INSPECTION_SQLITE "默认使用本地 SQLite 文件，关闭时默认 MySQL" OFF)
 option(BUILD_GUI "构建 Qt 图形界面" ON)
 option(BUILD_SIMULATOR "构建 Qt Core 虚拟产线和压测程序" ${BUILD_GUI})
 option(BUILD_SERVICES "构建 Qt SQL 数据访问层和业务层" ${BUILD_GUI})
 
 # 在 Qt Creator 的 CMake 参数或命令行传入 -D变量名=路径。使用正斜杠。
-# 例如 D:/Qt/6.8.3/msvc2022_64、D:/opencv/build/x64/vc16/lib、
+# 例如 D:/Qt/5.12.11/msvc2017_64、D:/opencv/build/x64/vc16/lib、
 # D:/sdk/onnxruntime-win-x64-1.23.2。留空时使用工具链和系统默认搜索路径。
-set(QT_ROOT "" CACHE PATH "Qt 6 套件根目录（含 lib/cmake/Qt6）")
+set(QT_ROOT "" CACHE PATH "Qt 5.12.11 套件根目录（含 lib/cmake/Qt5）")
 set(OpenCV_DIR "" CACHE PATH "包含 OpenCVConfig.cmake 的目录")
 set(ONNXRUNTIME_ROOT "" CACHE PATH "ONNX Runtime 解压目录（含 include 和 lib）")
 if(QT_ROOT)
@@ -19,12 +20,16 @@ if(QT_ROOT)
 endif()
 
 if(BUILD_GUI)
-    find_package(Qt6 REQUIRED COMPONENTS Widgets Charts Sql)
+    find_package(Qt5 5.12 COMPONENTS Widgets Charts Sql REQUIRED)
+    find_package(Qt5 5.12 COMPONENTS Concurrent REQUIRED)
+    if(NOT BUILD_SERVICES)
+        message(FATAL_ERROR "BUILD_GUI requires BUILD_SERVICES=ON")
+    endif()
 endif()
 if(BUILD_SIMULATOR)
-    find_package(Qt6 REQUIRED COMPONENTS Core)
+    find_package(Qt5 5.12 REQUIRED COMPONENTS Core)
 endif()
-find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs dnn)
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs dnn videoio)
 if(NOT OpenCV_VERSION_MAJOR EQUAL 4)
     message(FATAL_ERROR "This project requires OpenCV 4.x")
 endif()
@@ -55,10 +60,11 @@ add_executable(main_test tests/main_test.cpp)
 target_link_libraries(main_test PRIVATE defect_detector)
 
 if(BUILD_SERVICES)
-    # Qt Network 提供 QPasswordDigestor，认证过程不发起网络请求。
-    find_package(Qt6 REQUIRED COMPONENTS Core Sql Network)
+    find_package(Qt5 5.12 REQUIRED COMPONENTS Core Sql)
     add_library(inspection_services STATIC
         src/model/BusinessTypes.h src/core/ModuleServices.h
+        src/core/MonitorServices.cpp src/dao/MonitorDao.cpp src/dao/MonitorDao.h
+        sql/schema_sqlite.qrc
         src/core/Password.cpp src/core/Password.h
         src/core/UserService.cpp src/core/UserService.h
         src/core/TaskThresholds.cpp src/dao/TaskDao.cpp src/dao/TaskDao.h
@@ -68,7 +74,17 @@ if(BUILD_SERVICES)
         src/dao/DefectDao.cpp src/dao/DefectDao.h
         src/dao/AlertDao.cpp src/dao/AlertDao.h
         src/dao/LogDao.cpp src/dao/LogDao.h src/dao/ModuleSql.h)
-    target_link_libraries(inspection_services PUBLIC Qt6::Core Qt6::Sql defect_detector PRIVATE Qt6::Network)
+    set_target_properties(inspection_services PROPERTIES AUTORCC ON)
+    if(INSPECTION_SQLITE)
+        target_compile_definitions(inspection_services PUBLIC INSPECTION_SQLITE)
+    endif()
+    target_link_libraries(inspection_services PUBLIC Qt5::Core Qt5::Sql defect_detector)
+    if(WIN32)
+        target_link_libraries(inspection_services PRIVATE bcrypt)
+    else()
+        find_package(OpenSSL REQUIRED)
+        target_link_libraries(inspection_services PRIVATE OpenSSL::Crypto)
+    endif()
 endif()
 
 if(BUILD_SIMULATOR)
@@ -76,7 +92,7 @@ if(BUILD_SIMULATOR)
         src/simulator/VirtualLineSimulator.h src/simulator/VirtualLineSimulator.cpp
         src/simulator/BenchmarkPlan.cpp src/simulator/FrameQueue.h
         src/simulator/BenchmarkReport.h src/simulator/BenchmarkReport.cpp)
-    target_link_libraries(virtual_line PUBLIC Qt6::Core defect_detector)
+    target_link_libraries(virtual_line PUBLIC Qt5::Core defect_detector)
     add_executable(line_benchmark src/simulator/main_benchmark.cpp)
     target_link_libraries(line_benchmark PRIVATE virtual_line)
 endif()
@@ -85,7 +101,7 @@ if(BUILD_GUI)
     add_executable(DefectInspection WIN32 src/main.cpp)
     set_target_properties(DefectInspection PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
     target_link_libraries(DefectInspection PRIVATE defect_detector
-        Qt6::Widgets Qt6::Charts Qt6::Sql ONNXRuntime::Runtime)
+        Qt5::Widgets Qt5::Charts Qt5::Sql ONNXRuntime::Runtime)
     if(BUILD_SERVICES)
         target_link_libraries(DefectInspection PRIVATE inspection_services)
     endif()
@@ -117,7 +133,7 @@ if(BUILD_TESTING)
     target_link_libraries(test_detector PRIVATE defect_detector)
     set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     if(BUILD_SERVICES)
-        foreach(test IN ITEMS test_service_units test_services_mysql)
+        foreach(test IN ITEMS test_service_units test_services_mysql test_sqlite)
             add_executable(${test} tests/${test}.cpp)
             target_link_libraries(${test} PRIVATE inspection_services)
             add_test(NAME ${test} COMMAND ${test})
@@ -138,7 +154,7 @@ endif()
 
 foreach(target IN ITEMS defect_detector main_test test_detector DefectInspection
                         virtual_line line_benchmark test_simulator
-                        inspection_services test_service_units test_services_mysql)
+                        inspection_services test_service_units test_services_mysql test_sqlite desktop_ui test_ui)
     if(TARGET ${target})
         if(MSVC)
             target_compile_options(${target} PRIVATE /utf-8 /W4)

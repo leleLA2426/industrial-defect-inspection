@@ -254,6 +254,13 @@ void DefectDetector::loadModel(const std::filesystem::path& path, const Detector
     impl_ = std::make_unique<Impl>(path, config);
 }
 
+void DefectDetector::setConfidenceThreshold(float threshold)
+{
+    if (!impl_) throw std::logic_error("尚未加载模型");
+    if (!(threshold >= 0 && threshold <= 1)) throw std::invalid_argument("阈值超出范围");
+    impl_->config.confidenceThreshold = threshold;
+}
+
 std::vector<DetectionResult> DefectDetector::detect(const cv::Mat& bgr, InferenceMetrics& metrics)
 {
     metrics = {};

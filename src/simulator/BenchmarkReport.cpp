@@ -44,13 +44,14 @@ RunSummary BenchmarkReport::append(const BenchmarkPlan& plan, const BenchmarkRun
     const bool first = baseline_.empty();
     if (first) baseline_.resize(frames.size());
     QTextStream out(&frames_);
+    out.setCodec("UTF-8");
     out.setRealNumberPrecision(12);
     for (size_t i = 0; i < frames.size(); ++i) {
         const auto& f = frames[i];
         if (first) baseline_[i] = f.boxes;
         result.peakQueue = std::max(result.peakQueue, qint64(f.depth));
         out << quote(run.name) << ',' << quint64(i + 1) << ','
-            << quote(images.at(qsizetype(i % size_t(images.size())))) << ','
+            << quote(images.at(int(i % size_t(images.size())))) << ','
             << (f.boxes < 0 ? "dropped" : "processed") << ','
             << f.arrivalMs << ',' << f.captureMs << ',' << f.depth << ',';
         if (f.boxes < 0) {
@@ -82,6 +83,7 @@ RunSummary BenchmarkReport::append(const BenchmarkPlan& plan, const BenchmarkRun
     result.offeredFps = 1000.0 * double(frames.size()) / frames.back().arrivalMs;
     const auto& d = run.disturbance;
     QTextStream row(&summary_);
+    row.setCodec("UTF-8");
     row.setRealNumberPrecision(12);
     const auto format = run.detector.format == YoloFormat::V8 ? "v8" :
                         run.detector.format == YoloFormat::V5 ? "v5" : "v8_rows";

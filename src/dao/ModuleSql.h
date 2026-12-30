@@ -33,12 +33,14 @@ inline constexpr auto Totals = R"SQL(
            COALESCE(SUM(review_status='FALSE_POSITIVE' OR
                    (is_defective=0 AND review_status<>'MISSED')),0) AS good
     FROM defect_record WHERE detected_at>=? AND detected_at<?
+    AND (?=0 OR task_id IN (SELECT id FROM detection_task WHERE line_id=?))
 )SQL";
 inline constexpr auto Daily = R"SQL(
     SELECT day_utc, COUNT(*) AS total, SUM(good) AS passed, AVG(good) AS yield_rate
     FROM (SELECT DATE(detected_at) AS day_utc,
            (review_status='FALSE_POSITIVE' OR (is_defective=0 AND review_status<>'MISSED')) AS good
-          FROM defect_record WHERE detected_at>=? AND detected_at<?) AS parts
+          FROM defect_record WHERE detected_at>=? AND detected_at<?
+          AND (?=0 OR task_id IN (SELECT id FROM detection_task WHERE line_id=?))) AS parts
     GROUP BY day_utc ORDER BY day_utc
 )SQL";
 // 类别占比按有效框数计算，多缺陷件拆框。漏检没有预测框，不猜测类别。
@@ -47,6 +49,7 @@ inline constexpr auto Categories = R"SQL(
     FROM defect_record r
     JOIN JSON_TABLE(r.bbox_json, '$[*]' COLUMNS(label VARCHAR(80) PATH '$.label')) AS j ON TRUE
     WHERE r.detected_at>=? AND r.detected_at<? AND r.review_status<>'FALSE_POSITIVE'
+    AND (?=0 OR r.task_id IN (SELECT id FROM detection_task WHERE line_id=?))
     GROUP BY j.label ORDER BY boxes DESC,j.label
 )SQL";
 

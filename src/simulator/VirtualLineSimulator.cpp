@@ -146,7 +146,7 @@ void VirtualLineSimulator::run()
                     auto deadline = begin + period;
                     for (size_t i = 0; i < frames.size() && !stopped_; ++i) {
                         const auto capture = Clock::now();
-                        const auto& name = images.at(qsizetype(i % size_t(images.size())));
+                        const auto& name = images.at(int(i % size_t(images.size())));
                         auto pixels = applyDisturbance(readImage(root.filePath(name)),
                                                        job.disturbance, uint64_t(plan_.seed) + i + 1);
                         auto& row = frames[i];

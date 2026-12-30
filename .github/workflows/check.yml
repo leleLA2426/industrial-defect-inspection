@@ -21,10 +21,10 @@ jobs:
           --health-interval=5s --health-timeout=4s --health-retries=24
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Install Qt 6, QMYSQL and OpenCV 4
+      - name: Install Qt 5, QMYSQL and OpenCV 4
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qt6-base-dev qt6-charts-dev libqt6opengl6-dev libqt6sql6-mysql libopencv-dev
+          sudo apt-get install -y --no-install-recommends qtbase5-dev libqt5charts5-dev libqt5sql5-mysql libqt5sql5-sqlite libopencv-dev libssl-dev
       - name: Download ONNX Runtime CPU
         run: |
           curl -fLsS --retry 3 https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-x64-1.23.2.tgz -o "$RUNNER_TEMP/ort.tgz"

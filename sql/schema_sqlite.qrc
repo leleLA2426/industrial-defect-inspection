@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/sql">
+    <file>sqlite.sql</file>
+  </qresource>
+</RCC>

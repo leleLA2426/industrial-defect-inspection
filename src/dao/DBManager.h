@@ -6,12 +6,18 @@
 #include <mutex>
 
 struct DBConfig {
+#ifdef INSPECTION_SQLITE
+    QString driver = "QSQLITE";
+#else
+    QString driver = "QMYSQL";
+#endif
     QString host = "127.0.0.1";
     int port = 3306;
     QString database = "industrial_inspection";
     QString username;
     QString password;
     static DBConfig fromEnvironment();
+    static DBConfig localFile();
 };
 
 // 单例只共享不可变的连接配置。每个线程按需创建自己的命名连接，不跨线程传递句柄。

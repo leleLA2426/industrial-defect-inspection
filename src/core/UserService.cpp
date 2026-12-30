@@ -3,6 +3,7 @@
 #include "dao/DBManager.h"
 #include "dao/LogDao.h"
 #include "dao/UserDao.h"
+#include "dao/ModuleSql.h"
 #include <QCryptographicHash>
 #include <stdexcept>
 
@@ -62,6 +63,14 @@ Id UserService::bootstrapAdmin(QString username, QString displayName, const QStr
     sql::Transaction tx(db);
     if (UserDao::hasAdmin(db)) throw std::logic_error("管理员已初始化");
     const Id id = UserDao::insert(db, fields, hash);
+    if (db.driverName() == "QSQLITE") {
+        // 首次本地配置创建一条明确标记的示例线，正式 MySQL 仍使用既有任务。
+        const auto line = sql::exec(db, moduleSql::AddLine,
+            {"LOCAL-01","本地示例产线","本地",id,"RUNNING"}).lastInsertId();
+        const auto task = sql::exec(db, moduleSql::AddTask,
+            {"LOCAL-T01","轴承外观检测",line,"models/inspection_sample.onnx",0.5,0.45,0.95,5,3,id}).lastInsertId();
+        sql::exec(db, moduleSql::TaskStatus, {"RUNNING",task,"DRAFT"});
+    }
     LogDao::append(db, id, "BOOTSTRAP_ADMIN", "sys_user", id);
     tx.commit();
     return id;
@@ -80,6 +89,16 @@ std::optional<Session> UserService::login(const QString& username, const QString
     tx.commit();
     if (!ok) return std::nullopt;
     return Session(user->id, tag(user->hash));
+}
+
+UserInfo UserService::profile(const Session& actor)
+{
+    auto db = DBManager::instance().connection();
+    sql::Transaction tx(db);
+    require(db, actor, Permission::Read);
+    auto user = UserDao::get(db, actor.id());
+    tx.commit();
+    return user;
 }
 
 Id UserService::create(const Session& actor, UserFields fields, const QString& password)

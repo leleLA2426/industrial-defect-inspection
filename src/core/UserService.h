@@ -8,6 +8,7 @@ class UserService final {
 public:
     Id bootstrapAdmin(QString username, QString displayName, const QString& password);
     std::optional<Session> login(const QString& username, const QString& password);
+    UserInfo profile(const Session& actor);
     Id create(const Session& actor, UserFields fields, const QString& password);
     UserInfo get(const Session& actor, Id id);
     QVector<UserInfo> list(const Session& actor, int page = 1, int pageSize = 50);
