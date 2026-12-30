@@ -6,25 +6,6 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Install Qt 6, QMYSQL and OpenCV 4
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qt6-base-dev qt6-charts-dev libqt6opengl6-dev libqt6sql6-mysql libopencv-dev
-      - name: Download ONNX Runtime CPU
-        run: |
-          curl -fLsS --retry 3 https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-x64-1.23.2.tgz -o "$RUNNER_TEMP/ort.tgz"
-          echo "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b  $RUNNER_TEMP/ort.tgz" | sha256sum -c -
-          tar xzf "$RUNNER_TEMP/ort.tgz" -C "$RUNNER_TEMP"
-      - name: Build and check runtime libraries
-        run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DONNXRUNTIME_ROOT="$RUNNER_TEMP/onnxruntime-linux-x64-1.23.2"
-          cmake --build build --parallel 2
-          ctest --test-dir build --output-on-failure
-  mysql:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
     services:
       mysql:
         image: mysql:8.0
@@ -40,6 +21,20 @@ jobs:
           --health-interval=5s --health-timeout=4s --health-retries=24
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install Qt 6, QMYSQL and OpenCV 4
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qt6-base-dev qt6-charts-dev libqt6opengl6-dev libqt6sql6-mysql libopencv-dev
+      - name: Download ONNX Runtime CPU
+        run: |
+          curl -fLsS --retry 3 https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-x64-1.23.2.tgz -o "$RUNNER_TEMP/ort.tgz"
+          echo "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b  $RUNNER_TEMP/ort.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/ort.tgz" -C "$RUNNER_TEMP"
+      - name: Build and check runtime libraries
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DONNXRUNTIME_ROOT="$RUNNER_TEMP/onnxruntime-linux-x64-1.23.2"
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure -E test_services_mysql
       - name: Check schema, fixtures and constraints
         env:
           MYSQL_PWD: ephemeral_ci_only
@@ -49,3 +44,11 @@ jobs:
           mysql -h 127.0.0.1 -u ci_user < sql/seed.sql
           mysql -h 127.0.0.1 -u ci_user < sql/schema.sql
           bash tests/check_schema.sh -h 127.0.0.1 -u ci_user
+      - name: Qt SQL and MySQL 8.0 service integration
+        env:
+          INSPECTION_TEST_FIXTURES: "1"
+          INSPECTION_DB_HOST: 127.0.0.1
+          INSPECTION_DB_PORT: ${{ job.services.mysql.ports[3306] }}
+          INSPECTION_DB_USER: ci_user
+          INSPECTION_DB_PASSWORD: ephemeral_ci_only
+        run: ./build/test_services_mysql

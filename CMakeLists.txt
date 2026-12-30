@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 option(BUILD_GUI "构建 Qt 图形界面" ON)
 option(BUILD_SIMULATOR "构建 Qt Core 虚拟产线和压测程序" ${BUILD_GUI})
+option(BUILD_SERVICES "构建 Qt SQL 数据访问层和业务层" ${BUILD_GUI})
 
 # 在 Qt Creator 的 CMake 参数或命令行传入 -D变量名=路径。使用正斜杠。
 # 例如 D:/Qt/6.8.3/msvc2022_64、D:/opencv/build/x64/vc16/lib、
@@ -53,6 +54,22 @@ target_link_libraries(defect_detector PUBLIC ${OpenCV_LIBS} PRIVATE ONNXRuntime:
 add_executable(main_test tests/main_test.cpp)
 target_link_libraries(main_test PRIVATE defect_detector)
 
+if(BUILD_SERVICES)
+    # Qt Network 提供 QPasswordDigestor，认证过程不发起网络请求。
+    find_package(Qt6 REQUIRED COMPONENTS Core Sql Network)
+    add_library(inspection_services STATIC
+        src/model/BusinessTypes.h src/core/ModuleServices.h
+        src/core/Password.cpp src/core/Password.h
+        src/core/UserService.cpp src/core/UserService.h
+        src/core/DefectService.cpp src/core/DefectService.h
+        src/dao/DBManager.cpp src/dao/DBManager.h
+        src/dao/UserDao.cpp src/dao/UserDao.h
+        src/dao/DefectDao.cpp src/dao/DefectDao.h
+        src/dao/AlertDao.cpp src/dao/AlertDao.h
+        src/dao/LogDao.cpp src/dao/LogDao.h src/dao/ModuleSql.h)
+    target_link_libraries(inspection_services PUBLIC Qt6::Core Qt6::Sql defect_detector PRIVATE Qt6::Network)
+endif()
+
 if(BUILD_SIMULATOR)
     add_library(virtual_line STATIC
         src/simulator/VirtualLineSimulator.h src/simulator/VirtualLineSimulator.cpp
@@ -68,6 +85,9 @@ if(BUILD_GUI)
     set_target_properties(DefectInspection PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
     target_link_libraries(DefectInspection PRIVATE defect_detector
         Qt6::Widgets Qt6::Charts Qt6::Sql ONNXRuntime::Runtime)
+    if(BUILD_SERVICES)
+        target_link_libraries(DefectInspection PRIVATE inspection_services)
+    endif()
 endif()
 
 if(WIN32)
@@ -95,6 +115,14 @@ if(BUILD_TESTING)
     add_executable(test_detector tests/test_detector.cpp)
     target_link_libraries(test_detector PRIVATE defect_detector)
     set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+    if(BUILD_SERVICES)
+        foreach(test IN ITEMS test_service_units test_services_mysql)
+            add_executable(${test} tests/${test}.cpp)
+            target_link_libraries(${test} PRIVATE inspection_services)
+            add_test(NAME ${test} COMMAND ${test})
+        endforeach()
+        set_tests_properties(test_services_mysql PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 150)
+    endif()
     if(BUILD_SIMULATOR)
         add_executable(test_simulator tests/test_simulator.cpp)
         target_link_libraries(test_simulator PRIVATE virtual_line)
@@ -108,7 +136,8 @@ if(BUILD_TESTING)
 endif()
 
 foreach(target IN ITEMS defect_detector main_test test_detector DefectInspection
-                        virtual_line line_benchmark test_simulator)
+                        virtual_line line_benchmark test_simulator
+                        inspection_services test_service_units test_services_mysql)
     if(TARGET ${target})
         if(MSVC)
             target_compile_options(${target} PRIVATE /utf-8 /W4)
