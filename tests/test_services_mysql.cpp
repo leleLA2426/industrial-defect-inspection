@@ -109,10 +109,12 @@ int main(int argc, char** argv) try
         tasks.changeStatus(admin, newTask, "RUNNING", "FINISHED");
         rejected([&]{ tasks.editDraft(admin, {newTask, newLine, "T-IT-03", "结束后不可改", "models/t3.onnx", "FINISHED", {}}); });
         AlertService alerts;
-        check(alerts.pending(admin, 10).size() == 2 && alerts.list(admin).size() == 2, "AlertService 查询失败");
+        check(alerts.pending(admin, 10).size() == 1 && alerts.pending(admin, 10).front().id == 2 &&
+              alerts.list(admin).size() == 2, "AlertService 查询失败");
         rejected([&]{ alerts.markSent(reviewer, 2); });
         alerts.markSent(admin, 2);
-        check(alerts.list(admin, "SENT").size() == 1, "AlertService 状态更新失败");
+        check(alerts.pending(admin, 10).isEmpty() && alerts.list(admin, "SENT").size() == 2,
+              "AlertService 状态更新失败");
         LogService logs;
         const auto auditNow = QDateTime::currentDateTimeUtc();
         rejected([&]{ logs.page(reviewer, auditNow.addDays(-1), auditNow.addDays(1), 1, 20); });

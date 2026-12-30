@@ -199,9 +199,10 @@ QVector<AlertRecord> AlertService::list(const Session& actor, QString status, in
     if (!status.isEmpty() && status != "PENDING" && status != "SENT" && status != "FAILED")
         throw std::invalid_argument("告警状态筛选值无效");
     if (limit < 1 || limit > 500) throw std::invalid_argument("告警查询数量无效");
-    const QString filter = status.isEmpty() ? QStringLiteral("") : status;
-    return read(actor, Permission::Read, [filter, limit](auto db) {
-        auto q = sql::exec(db, moduleSql::AlertList, {filter, filter, limit});
+    return read(actor, Permission::Read, [status, limit](auto db) {
+        auto q = status.isEmpty()
+            ? sql::exec(db, moduleSql::AlertList, {limit})
+            : sql::exec(db, moduleSql::AlertListByStatus, {status, limit});
         QVector<AlertRecord> rows;
         while (q.next()) {
             AlertRecord r;

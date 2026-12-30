@@ -60,7 +60,11 @@ inline constexpr auto Pending =
 inline constexpr auto AlertList =
     "SELECT id,task_id,sample_no,alert_type,observed_value,threshold_value,message,"
     "channel,push_status,CAST(triggered_at AS CHAR),CAST(sent_at AS CHAR),error_message "
-    "FROM alert_log WHERE (?='' OR push_status=?) ORDER BY triggered_at DESC,id DESC LIMIT ?";
+    "FROM alert_log ORDER BY triggered_at DESC,id DESC LIMIT ?";
+inline constexpr auto AlertListByStatus =
+    "SELECT id,task_id,sample_no,alert_type,observed_value,threshold_value,message,"
+    "channel,push_status,CAST(triggered_at AS CHAR),CAST(sent_at AS CHAR),error_message "
+    "FROM alert_log WHERE push_status=? ORDER BY triggered_at DESC,id DESC LIMIT ?";
 inline constexpr auto MarkSent =
     "UPDATE alert_log SET push_status='SENT',sent_at=UTC_TIMESTAMP(3),error_message=NULL "
     "WHERE id=? AND push_status='PENDING'";
