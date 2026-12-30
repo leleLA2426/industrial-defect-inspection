@@ -22,3 +22,30 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DONNXRUNTIME_ROOT="$RUNNER_TEMP/onnxruntime-linux-x64-1.23.2"
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure
+  mysql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          MYSQL_DATABASE: industrial_inspection
+          MYSQL_USER: ci_user
+          MYSQL_PASSWORD: ephemeral_ci_only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=4s --health-retries=24
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check schema, fixtures and constraints
+        env:
+          MYSQL_PWD: ephemeral_ci_only
+          MYSQL_TCP_PORT: ${{ job.services.mysql.ports[3306] }}
+        run: |
+          mysql -h 127.0.0.1 -u ci_user < sql/schema.sql
+          mysql -h 127.0.0.1 -u ci_user < sql/seed.sql
+          mysql -h 127.0.0.1 -u ci_user < sql/schema.sql
+          bash tests/check_schema.sh -h 127.0.0.1 -u ci_user
