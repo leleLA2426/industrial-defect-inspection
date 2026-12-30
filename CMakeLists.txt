@@ -56,7 +56,7 @@ target_link_libraries(main_test PRIVATE defect_detector)
 if(BUILD_SIMULATOR)
     add_library(virtual_line STATIC
         src/simulator/VirtualLineSimulator.h src/simulator/VirtualLineSimulator.cpp
-        src/simulator/BenchmarkPlan.cpp
+        src/simulator/BenchmarkPlan.cpp src/simulator/FrameQueue.h
         src/simulator/BenchmarkReport.h src/simulator/BenchmarkReport.cpp)
     target_link_libraries(virtual_line PUBLIC Qt6::Core defect_detector)
     add_executable(line_benchmark src/simulator/main_benchmark.cpp)

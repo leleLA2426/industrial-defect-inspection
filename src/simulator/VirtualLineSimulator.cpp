@@ -1,5 +1,6 @@
 #include "VirtualLineSimulator.h"
 #include "BenchmarkReport.h"
+#include "FrameQueue.h"
 #include <QDir>
 #include <QFile>
 #include <QSet>
@@ -9,19 +10,12 @@
 #include <chrono>
 #include <climits>
 #include <cmath>
-#include <deque>
 #include <exception>
 #include <stdexcept>
 
 namespace {
 using Clock = std::chrono::steady_clock;
 using namespace line_detail;
-
-struct Frame {
-    size_t index;
-    cv::Mat pixels;
-    Clock::time_point arrival;
-};
 
 double ms(Clock::time_point start, Clock::time_point end)
 {
@@ -138,7 +132,7 @@ void VirtualLineSimulator::run()
             if (size_t(images.size()) > frames.max_size() / size_t(plan_.repeats))
                 throw std::length_error("压测帧数过大");
             frames.resize(size_t(images.size()) * size_t(plan_.repeats));
-            std::deque<Frame> queue;
+            FrameQueue queue(size_t(plan_.capacity));
             bool done = false;
             std::exception_ptr producerError;
             Clock::time_point begin;
@@ -161,15 +155,14 @@ void VirtualLineSimulator::run()
                         if (job.fps > 0) {
                             changed_.wait_until(lock, deadline, [&]{ return stopped_.load(); });
                         } else {
-                            changed_.wait(lock, [&]{ return stopped_ || queue.size() < size_t(plan_.capacity); });
+                            changed_.wait(lock, [&]{ return stopped_ || !queue.full(); });
                         }
                         if (stopped_) break;
                         const auto arrival = Clock::now();
                         row.arrivalMs = ms(begin, arrival);
                         // 避免相机端偶发卡顿后积累多个过期节拍并集中补发。
                         deadline = arrival - deadline >= period ? arrival + period : deadline + period;
-                        if (queue.size() < size_t(plan_.capacity))
-                            queue.push_back({i, std::move(pixels), arrival});
+                        queue.tryPush({i, std::move(pixels), arrival});
                         // 实时模式满队列丢弃新帧，其 boxes 保持 -1，仍导出采集时间及队列深度。
                         row.depth = int(queue.size());
                         lock.unlock();
@@ -192,8 +185,7 @@ void VirtualLineSimulator::run()
                     std::unique_lock<std::mutex> lock(mutex_);
                     changed_.wait(lock, [&]{ return stopped_ || done || !queue.empty(); });
                     if (stopped_ || queue.empty()) break;
-                    Frame frame = std::move(queue.front());
-                    queue.pop_front();
+                    Frame frame = queue.pop();
                     lock.unlock();
                     changed_.notify_one();
                     auto& row = frames[frame.index];

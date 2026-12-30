@@ -1,5 +1,6 @@
 #include "simulator/VirtualLineSimulator.h"
 #include "simulator/BenchmarkReport.h"
+#include "simulator/FrameQueue.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -32,6 +33,12 @@ int main(int argc, char** argv) try
 {
     QCoreApplication app(argc, argv);
     const auto models = app.arguments().at(1);
+    // 固定填满队列，验证拒收新帧、保留原帧以及出队后恢复接收，不依赖硬件快慢。
+    line_detail::FrameQueue queue(2);
+    check(queue.tryPush({1, {}, {}}) && queue.tryPush({2, {}, {}}) && queue.full() &&
+          !queue.tryPush({3, {}, {}}) && queue.size() == 2, "队列满时未拒绝新帧");
+    check(queue.pop().index == 1 && queue.tryPush({4, {}, {}}) && queue.pop().index == 2 &&
+          queue.pop().index == 4 && queue.empty(), "FIFO 或队列恢复错误");
     const cv::Mat image(40, 64, CV_8UC3, cv::Scalar(51, 102, 204));
     const auto noisy = applyDisturbance(image, {12, 1, 0, 1}, 37);
     check(cv::norm(noisy, image, cv::NORM_INF) > 0, "噪声未生效");
@@ -92,7 +99,7 @@ int main(int argc, char** argv) try
           summary.count('\n') == 4 && summary.contains("p95_ms") &&
           summary.contains("format,dynamic_width,dynamic_height"), "CSV 列、文件名或配置记录错误");
 
-    // 8×8 测试头的行布局变体支持动态输入。放大预处理负荷，制造稳定的过载。
+    // 放大预处理负荷，观察实时压力。操作系统可能限制供帧率，丢帧数取决于实际调度。
     plan.runs.resize(1);
     auto& run = plan.runs[0];
     run.model = models + "/v8_rows.onnx";
@@ -104,7 +111,12 @@ int main(int argc, char** argv) try
     slow.start();
     check(slow.wait(15000) && slow.errorString().isEmpty(), "过载测试失败");
     const auto overload = slow.results().at(0);
-    check(overload.dropped > 0 && overload.processed + overload.dropped == 24 &&
+    std::cout << "processed=" << overload.processed << " dropped=" << overload.dropped
+              << " peak=" << overload.peakQueue << " paired=" << overload.paired
+              << " offered_fps=" << overload.offeredFps
+              << " csv_drops=" << read(slow.reportDirectory() + "/frames.csv").count(",dropped,") << '\n';
+    check(overload.processed > 0 && overload.processed + overload.dropped == 24 &&
+          std::abs(overload.dropRate - double(overload.dropped) / 24) < 1e-8 &&
           overload.peakQueue == 1 && overload.paired == overload.processed &&
           read(slow.reportDirectory() + "/frames.csv").count(",dropped,") == overload.dropped,
           "限长或丢帧统计错误");
