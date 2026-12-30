@@ -1,5 +1,7 @@
 #include "MainWindow.h"
+#include "DefectPage.h"
 #include "LivePage.h"
+#include "SimulatePage.h"
 #include "StatsPage.h"
 #include <QButtonGroup>
 #include <QHBoxLayout>
@@ -55,19 +57,24 @@ MainWindow::MainWindow(const ui::Identity& id)
     content->addWidget(pages,1);
     const QStringList names{"实时检测","虚拟模拟压测","缺陷追溯与复核","良率统计看板","产线与任务管理","系统与日志管理"};
     auto* group = new QButtonGroup(this);
+    auto* defects = new DefectReviewPage(id);
     auto* stats = new StatsPage(id);
     for (int i=0;i<names.size();++i) {
         if (i==0 || i==4) {
             if (i) nav->addSpacing(24);
             nav->addWidget(ui::label(i ? "   管理" : "   工作台","muted"));
         }
-        auto* item = ui::button("  "+names[i], i==0 ? "navLive" : i==3 ? "navStats" : "navItem");
+        const char* navId = i==0 ? "navLive" : i==1 ? "navSim" : i==2 ? "navDefect"
+                          : i==3 ? "navStats" : i==4 ? "navTask" : "navSystem";
+        auto* item = ui::button("  "+names[i], navId);
         item->setProperty("navItem",true);
         item->setIcon(ui::icon(i)); item->setIconSize(QSize(20,20));
         item->setCheckable(true); item->setChecked(i==0);
         group->addButton(item,i);
         nav->addWidget(item);
         if (i==0) pages->addWidget(new LivePage(id));
+        else if (i==1) pages->addWidget(new SimulatePage(id));
+        else if (i==2) pages->addWidget(defects);
         else if (i==3) pages->addWidget(stats);
         else {
             auto* page = new QWidget;
@@ -84,6 +91,7 @@ MainWindow::MainWindow(const ui::Identity& id)
     connect(group,QOverload<int>::of(&QButtonGroup::buttonClicked),this,[=](int i){
         title->setText(names[i]);
         pages->setCurrentIndex(i);
+        if (i==2) defects->refresh();
         if (i==3) stats->refresh();
     });
     nav->addStretch();

@@ -22,8 +22,8 @@ endif()
 if(BUILD_GUI)
     find_package(Qt5 5.12 COMPONENTS Widgets Charts Sql REQUIRED)
     find_package(Qt5 5.12 COMPONENTS Concurrent REQUIRED)
-    if(NOT BUILD_SERVICES)
-        message(FATAL_ERROR "BUILD_GUI requires BUILD_SERVICES=ON")
+    if(NOT BUILD_SERVICES OR NOT BUILD_SIMULATOR)
+        message(FATAL_ERROR "BUILD_GUI requires BUILD_SERVICES=ON and BUILD_SIMULATOR=ON")
     endif()
 endif()
 if(BUILD_SIMULATOR)
@@ -102,9 +102,10 @@ if(BUILD_GUI)
         src/ui/UiKit.cpp src/ui/ui_assets.qrc
         src/ui/LoginDialog.cpp src/ui/MainWindow.cpp
         src/ui/SamplePart.cpp src/ui/LivePage.cpp src/ui/StatsPage.cpp
+        src/ui/SimulatePage.cpp src/ui/DefectPage.cpp
         src/core/LiveInspection.cpp)
     set_target_properties(desktop_ui PROPERTIES AUTORCC ON)
-    target_link_libraries(desktop_ui PUBLIC inspection_services Qt5::Widgets Qt5::Charts Qt5::Concurrent)
+    target_link_libraries(desktop_ui PUBLIC inspection_services virtual_line Qt5::Widgets Qt5::Charts Qt5::Concurrent)
     add_custom_command(TARGET desktop_ui POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:desktop_ui>/models"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

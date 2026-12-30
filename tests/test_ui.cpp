@@ -8,8 +8,10 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSlider>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QTableView>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QThreadPool>
@@ -21,9 +23,11 @@
 #include <iostream>
 #include <stdexcept>
 #include "dao/DBManager.h"
+#include "ui/DefectPage.h"
 #include "ui/LivePage.h"
 #include "ui/LoginDialog.h"
 #include "ui/MainWindow.h"
+#include "ui/SimulatePage.h"
 #include "ui/UiKit.h"
 
 QT_CHARTS_USE_NAMESPACE
@@ -131,6 +135,36 @@ int main(int argc, char** argv) try
         check(hasSeriesType(catView, QAbstractSeries::SeriesTypeBar), "看板未切换为柱状图");
         capture(window, "dashboard-bars");
 
+        // 虚拟模拟压测页：运行基线+扰动压测并导出 CSV
+        child<QPushButton>(window, "navSim")->click();
+        check(pages->currentIndex() == 1, "虚拟压测导航失败");
+        child<QSpinBox>(window, "simFpsInput")->setValue(0);
+        child<QSpinBox>(window, "simRepeats")->setValue(2);
+        auto* simStart = child<QPushButton>(window, "simStart");
+        auto* simExport = child<QPushButton>(window, "simExport");
+        auto* simTable = child<QTableView>(window, "simTable");
+        simStart->click();
+        waitFor([&] { return simStart->isEnabled() && simTable->model()->rowCount() == 2; }, "虚拟压测运行超时");
+        check(simExport->isEnabled(), "压测完成后导出按钮应可用");
+        capture(window, "simulate");
+        auto* simPage = dynamic_cast<SimulatePage*>(pages->widget(1));
+        check(simPage != nullptr, "缺少 SimulatePage");
+        const QString csvPath = tempDir.filePath("summary_export.csv");
+        check(simPage->exportSummaryCsv(csvPath), "压测 CSV 导出失败");
+        QFile csvFile(csvPath);
+        check(csvFile.open(QIODevice::ReadOnly), "导出的 CSV 无法读取");
+        const QString csvBody = QString::fromUtf8(csvFile.readAll());
+        check(csvBody.contains("基线工况") && csvBody.contains("扰动工况"), "导出 CSV 缺少工况记录");
+
+        // 缺陷追溯与复核页（离线演示模式）
+        child<QPushButton>(window, "navDefect")->click();
+        check(pages->currentIndex() == 2, "缺陷追溯导航失败");
+        auto* defectTable = child<QTableView>(window, "defectTable");
+        check(defectTable->model()->rowCount() >= 3, "演示缺陷列表为空");
+        capture(window, "defects");
+        child<QPushButton>(window, "btnConfirm")->click();
+        check(child<QLabel>(window, "defectReviewBadge")->text().contains("已确认"), "演示复核状态未更新");
+
         child<QPushButton>(window, "navLive")->click();
         window.resize(1100, 720);
         capture(window, "compact");
@@ -208,6 +242,24 @@ int main(int argc, char** argv) try
         capture(window, "sqlite-dashboard");
         child<QPushButton>(window, "barMode")->click();
         check(hasSeriesType(catView, QAbstractSeries::SeriesTypeBar), "真实数据看板切换柱状图失败");
+
+        // 切到缺陷追溯与复核页：筛选划痕 -> 标记一条误报 -> 回看板验证良品+1、不良-1
+        child<QPushButton>(window, "navDefect")->click();
+        auto* defectTable = child<QTableView>(window, "defectTable");
+        waitFor([&] { return defectTable->model()->rowCount() >= qMin(inspected, 20); }, "SQLite 缺陷列表加载超时");
+        auto* classBox = child<QComboBox>(window, "defectClass");
+        classBox->setCurrentIndex(1); // scratch
+        child<QPushButton>(window, "defectQuery")->click();
+        waitFor([&] { return defectTable->model()->rowCount() == bad && child<QPushButton>(window, "btnFalsePositive")->isEnabled(); },
+                "SQLite 划痕筛选超时");
+        capture(window, "sqlite-defects");
+        child<QLineEdit>(window, "defectNote")->setText("反光误报");
+        child<QPushButton>(window, "btnFalsePositive")->click();
+        waitFor([&] { return defectTable->model()->rowCount() == bad - 1; }, "SQLite 标记误报后列表未刷新");
+
+        child<QPushButton>(window, "navStats")->click();
+        waitFor([&] { return goodLabel->text().toInt() == good + 1 && badLabel->text().toInt() == bad - 1; },
+                "SQLite 误报剔除后看板未联动更新");
         window.close();
     }
 
