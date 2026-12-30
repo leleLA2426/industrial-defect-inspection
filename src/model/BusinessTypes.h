@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QString>
 #include <QVector>
+#include <utility>
 
 using Id = quint64;
 enum class Role { Admin, Inspector, Supervisor };
@@ -57,4 +58,9 @@ struct DefectRecord {
 struct DefectPage {
     qint64 total = 0;
     QVector<DefectRecord> rows;
+};
+
+struct Thresholds {
+    double confidence = 0.5, nms = 0.45, minYield = 0.95;
+    int window = 100, consecutive = 3;
 };

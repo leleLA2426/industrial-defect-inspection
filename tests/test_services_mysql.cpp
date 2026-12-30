@@ -41,6 +41,29 @@ int main(int argc, char** argv) try
         check(manager.connection().connectionName() == db.connectionName(), "同线程未复用连接");
         check(scalar(db, "SELECT COUNT(*) FROM sys_user") == 4, "请使用一次性测试库");
         check(scalar(db, "SELECT COUNT(*) FROM defect_record") == 5, "测试集不匹配");
+        // 待接入 Service 的 SQL 也经由真实 QMYSQL 参数绑定执行，测试结束整体回滚。
+        {
+            sql::Transaction tx(db);
+            auto line = sql::exec(db, moduleSql::AddLine, {"IT", "测试线", "A", 3, "IDLE"}).lastInsertId();
+            sql::exec(db, moduleSql::EditLine, {"测试线 B", "B", 3, "RUNNING", line});
+            auto lines = sql::exec(db, moduleSql::Lines);
+            check(lines.next(), "产线查询失败");
+            lines.finish();
+            auto task = sql::exec(db, moduleSql::AddTask, {"IT-01", "测试", line, "models/x.onnx",
+                0.5, 0.4, 0.95, 10, 3, 1}).lastInsertId();
+            sql::exec(db, moduleSql::EditDraft, {"测试 2", line, "models/y.onnx", task});
+            sql::exec(db, moduleSql::TaskStatus, {"RUNNING", task, "DRAFT"});
+            auto tasks = sql::exec(db, moduleSql::Tasks, {line});
+            check(tasks.next() && tasks.value(9).toString() == "RUNNING", "任务绑定或状态错误");
+            tasks.finish();
+            check(scalar(db, moduleSql::Pending, {10}) == 2, "告警队列查询失败");
+            check(sql::exec(db, moduleSql::MarkSent, {2}).numRowsAffected() == 1, "告警状态更新失败");
+            check(sql::exec(db, moduleSql::MarkFailed, {"稍后重试", 2}).numRowsAffected() == 0,
+                  "已推送告警被重复更新");
+            check(scalar(db, moduleSql::AuditPage, {"2026-01-01", "2026-02-01", 5, 0}) == 2,
+                  "审计分页错误");
+        }
+        check(scalar(db, "SELECT COUNT(*) FROM production_line") == 2, "事务未回滚");
         const QString password = QUuid::createUuid().toString();
         UserService users;
         const auto rootId = users.bootstrapAdmin("test_admin", "测试管理员", password);
@@ -64,6 +87,15 @@ int main(int argc, char** argv) try
         check(!users.can(inspector, Permission::Review), "密码重置后旧会话仍可用");
         check(!users.login("tester", password), "原密码未失效");
         const auto reviewer = users.login("tester", changed).value();
+        TaskService tasks;
+        Thresholds updated;
+        updated.confidence = 0.71;
+        rejected([&]{ tasks.setThresholds(reviewer, 2, updated); });
+        tasks.setThresholds(admin, 2, updated);
+        check(scalar(db, "SELECT COUNT(*) FROM detection_task WHERE id=2 AND confidence_threshold=0.71") == 1 &&
+              scalar(db, "SELECT COUNT(*) FROM operation_log WHERE action='UPDATE_THRESHOLDS' "
+                         "AND target_id=2 AND JSON_EXTRACT(detail,'$.before.confidence')=0.6") == 1,
+              "阈值更新或变更审计失败");
 
         const auto from = QDateTime::fromString("2026-01-12T00:00:00Z", Qt::ISODate);
         const auto to = from.addDays(1);
@@ -93,6 +125,10 @@ int main(int argc, char** argv) try
             filter.until = from.addSecs(301);
             check(defects.page(reviewer, filter).total == 0, "时间上限未排除");
             defects.review(reviewer, 4, Review::FalsePositive, "误检'反光");
+            filter.until = to;
+            check(defects.page(reviewer, filter).total == 4, "未剔除误报");
+            filter.includeFalsePositives = true;
+            check(defects.page(reviewer, filter).total == 5, "无法追溯原始误报");
             rejected([&]{ defects.review(reviewer, 4, Review::Confirm, "重复"); });
             defects.review(reviewer, 5, Review::Confirm, "确认裂纹");
             auto daily = sql::exec(db, moduleSql::Daily, range);
@@ -134,6 +170,17 @@ int main(int argc, char** argv) try
             check(scalar(db, "SELECT COUNT(*) FROM defect_record WHERE sample_no=11") == 0, "非法框被写入");
         }
         check(QSqlDatabase::connectionNames().size() == 1, "异步线程连接未释放");
+        std::future<Id> pending;
+        {
+            DefectService writer;
+            DefectInput last;
+            last.taskId = 1;
+            last.sampleNo = 12;
+            last.imagePath = "data/last.png";
+            last.detectedAt = to.addSecs(1);
+            pending = writer.saveAsync(reviewer, last);
+        }
+        check(pending.get() > 0, "析构未排空写入队列");
         users.remove(admin, uid);
         check(!users.can(reviewer, Permission::Review) && !users.login("tester", changed),
               "逻辑删除未生效");

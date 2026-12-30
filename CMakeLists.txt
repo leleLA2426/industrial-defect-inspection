@@ -61,6 +61,7 @@ if(BUILD_SERVICES)
         src/model/BusinessTypes.h src/core/ModuleServices.h
         src/core/Password.cpp src/core/Password.h
         src/core/UserService.cpp src/core/UserService.h
+        src/core/TaskThresholds.cpp src/dao/TaskDao.cpp src/dao/TaskDao.h
         src/core/DefectService.cpp src/core/DefectService.h
         src/dao/DBManager.cpp src/dao/DBManager.h
         src/dao/UserDao.cpp src/dao/UserDao.h

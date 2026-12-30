@@ -2,7 +2,7 @@
 
 [![构建和数据库验证](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml/badge.svg)](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml)
 
-本科软件工程实践项目。当前包含 MySQL 建表脚本、[DefectDetector 推理库和单图示例](docs/detector.md) 及 [QThread 虚拟产线与压测工具](docs/simulator.md)。模拟器已支持独立运行、比较模型和导出 CSV。Qt Widgets 主窗口尚未接入这些模块。
+本科软件工程实践项目。当前包含 MySQL 建表脚本、[单图推理](docs/detector.md)、[虚拟产线](docs/simulator.md) 和 [数据库与业务服务](docs/services.md)。已实现登录授权、用户管理、异步入库、复核、告警写入及操作审计。Qt Widgets 主窗口尚未接入这些模块。
 
 ## 工程目录
 
@@ -15,7 +15,10 @@ industrial-defect-inspection/
 │   ├── ui/                 展示层，Qt Widgets 窗口与 Qt Charts 图表
 │   ├── core/               Service 层，检测、复核、告警及推理线程
 │   │   ├── DefectDetector.h
-│   │   └── DefectDetector.cpp
+│   │   ├── DefectDetector.cpp
+│   │   ├── UserService.h        身份认证、权限与用户管理
+│   │   ├── DefectService.h      异步入库、分页与复核
+│   │   └── ModuleServices.h     任务、报表、告警与日志接口
 │   ├── dao/                DAO 层，Qt SQL 数据库连接与参数化查询
 │   ├── model/              各层传递的 C++ 数据结构
 │   └── simulator/          双线程虚拟产线、配置读取和 CSV 统计
@@ -27,10 +30,13 @@ industrial-defect-inspection/
 ├── docs/er.md              Mermaid E-R 图源码
 ├── docs/detector.md        推理接口、模型格式与性能说明
 ├── docs/simulator.md       模拟器执行方法与边缘设备压测方案
+├── docs/services.md        连接配置、角色权限、事务和业务接口
 ├── tests/
 │   ├── main_test.cpp       单图命令行示例
 │   ├── test_detector.cpp   推理回归测试
 │   ├── test_simulator.cpp  扰动、过载、取消和统计测试
+│   ├── test_service_units.cpp   密码、权限和事务测试
+│   ├── test_services_mysql.cpp  隔离 MySQL 8.0 集成测试
 │   ├── fixtures/           小型 ONNX 测试图
 │   └── check_schema.sh     数据库正反例测试
 └── .github/workflows/check.yml
@@ -38,7 +44,7 @@ industrial-defect-inspection/
 
 UI 调用 Service，Service 通过 DAO 读写数据库。虚拟产线在 `QThread::run()` 中创建并使用推理会话，另由相机线程向限长队列提交图像。UI 可连接 `finished` 信号读取报告。
 
-DAO 在使用连接的线程内创建、使用和释放专属 `QSqlDatabase` 连接。所有外部输入值通过 `QSqlQuery::prepare()` 和 `bindValue()` 绑定。动态排序字段仅允许从固定列表选择。数据库连接参数放在本机环境变量或被忽略的本地配置文件中。
+DAO 在使用连接的线程内创建、使用和释放专属 `QSqlDatabase` 连接。所有外部输入值通过 `QSqlQuery::prepare()` 和 `addBindValue()` 绑定。排序和筛选字段由固定 SQL 指定。数据库连接参数从本机环境变量读取。密码派生使用 Qt Network 的 QPasswordDigestor。
 
 ## Windows 构建
 

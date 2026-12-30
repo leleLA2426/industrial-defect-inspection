@@ -8,10 +8,6 @@ struct LineConfig {
     Id id = 0, supervisorId = 0;
     QString code, name, location, status;
 };
-struct Thresholds {
-    double confidence = 0.5, nms = 0.45, minYield = 0.95;
-    int window = 100, consecutive = 3;
-};
 struct TaskConfig {
     Id id = 0, lineId = 0;
     QString code, name, modelPath, status;

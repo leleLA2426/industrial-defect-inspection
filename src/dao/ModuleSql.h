@@ -22,7 +22,7 @@ inline constexpr auto TaskStatus =
     "UPDATE detection_task SET status=? WHERE id=? AND status=?";
 inline constexpr auto LockThresholds =
     "SELECT confidence_threshold,nms_threshold,yield_threshold,yield_window,consecutive_limit "
-    "FROM detection_task WHERE id=? FOR UPDATE";
+    "FROM detection_task WHERE id=? AND status<>'FINISHED' FOR UPDATE";
 inline constexpr auto SetThresholds =
     "UPDATE detection_task SET confidence_threshold=?,nms_threshold=?,yield_threshold=?,"
     "yield_window=?,consecutive_limit=? WHERE id=? AND status<>'FINISHED'";
