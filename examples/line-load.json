@@ -1,0 +1,15 @@
+{
+  "dataset": "../tests/fixtures/line",
+  "output": "../out/benchmarks",
+  "classes": ["scratch", "dent"],
+  "repeats": 40,
+  "capacity": 2,
+  "warmup": 3,
+  "runs": [
+    {"name":"full", "model":"../tests/fixtures/v8_rows.onnx", "format":"v8_rows", "threads":1, "width":2560, "height":2560},
+    {"name":"line_15", "model":"../tests/fixtures/v8_rows.onnx", "format":"v8_rows", "threads":1, "width":2560, "height":2560, "fps":15},
+    {"name":"line_30", "model":"../tests/fixtures/v8_rows.onnx", "format":"v8_rows", "threads":1, "width":2560, "height":2560, "fps":30},
+    {"name":"line_60", "model":"../tests/fixtures/v8_rows.onnx", "format":"v8_rows", "threads":1, "width":2560, "height":2560, "fps":60},
+    {"name":"line_120", "model":"../tests/fixtures/v8_rows.onnx", "format":"v8_rows", "threads":1, "width":2560, "height":2560, "fps":120}
+  ]
+}

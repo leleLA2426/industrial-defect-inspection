@@ -1,0 +1,21 @@
+{
+  "dataset": "../tests/fixtures/line",
+  "output": "../out/benchmarks",
+  "classes": ["scratch", "dent"],
+  "repeats": 30,
+  "capacity": 2,
+  "warmup": 3,
+  "seed": 42,
+  "confidence": 0.75,
+  "nms": 0.45,
+  "runs": [
+    {"name":"clean", "model":"../tests/fixtures/v8.onnx", "threads":1},
+    {"name":"two_threads", "model":"../tests/fixtures/v8.onnx", "threads":2},
+    {"name":"noise", "model":"../tests/fixtures/v8.onnx", "threads":1, "noiseSigma":45},
+    {"name":"dark", "model":"../tests/fixtures/v8.onnx", "threads":1, "contrast":0.8, "brightness":-30},
+    {"name":"blur", "model":"../tests/fixtures/v8.onnx", "threads":1, "blurLength":9},
+    {"name":"line_15", "model":"../tests/fixtures/v8.onnx", "threads":1, "fps":15},
+    {"name":"line_30", "model":"../tests/fixtures/v8.onnx", "threads":1, "fps":30},
+    {"name":"line_60", "model":"../tests/fixtures/v8.onnx", "threads":1, "fps":60}
+  ]
+}

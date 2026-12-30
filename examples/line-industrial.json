@@ -1,0 +1,23 @@
+{
+  "dataset": "../data/validation",
+  "output": "../out/benchmarks",
+  "classes": ["scratch", "dent", "crack"],
+  "capacity": 4,
+  "warmup": 10,
+  "repeats": 1,
+  "seed": 42,
+  "confidence": 0.50,
+  "nms": 0.45,
+  "runs": [
+    {"name":"fp32_t1", "model":"../models/bearing_fp32.onnx", "threads":1},
+    {"name":"fp32_t2", "model":"../models/bearing_fp32.onnx", "threads":2},
+    {"name":"fp32_t4", "model":"../models/bearing_fp32.onnx", "threads":4},
+    {"name":"int8_t1", "model":"../models/bearing_int8.onnx", "threads":1},
+    {"name":"noise", "model":"../models/bearing_fp32.onnx", "threads":1, "noiseSigma":15},
+    {"name":"light", "model":"../models/bearing_fp32.onnx", "threads":1, "brightness":-30, "contrast":0.85},
+    {"name":"blur", "model":"../models/bearing_fp32.onnx", "threads":1, "blurLength":9},
+    {"name":"line_15", "model":"../models/bearing_fp32.onnx", "threads":1, "fps":15},
+    {"name":"line_30", "model":"../models/bearing_fp32.onnx", "threads":1, "fps":30},
+    {"name":"line_60", "model":"../models/bearing_fp32.onnx", "threads":1, "fps":60}
+  ]
+}

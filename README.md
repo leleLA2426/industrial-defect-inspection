@@ -2,7 +2,7 @@
 
 [![构建和数据库验证](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml/badge.svg)](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml)
 
-本科软件工程实践项目。当前包含工程入口、MySQL 建表脚本与测试数据，以及可独立运行的 [DefectDetector 推理库和单图示例](docs/detector.md)。Qt 应用目前显示占位窗口，尚未接入推理线程、登录、图表和告警推送。
+本科软件工程实践项目。当前包含 MySQL 建表脚本、[DefectDetector 推理库和单图示例](docs/detector.md) 及 [QThread 虚拟产线与压测工具](docs/simulator.md)。模拟器已支持独立运行、比较模型和导出 CSV。Qt Widgets 主窗口尚未接入这些模块。
 
 ## 工程目录
 
@@ -18,22 +18,25 @@ industrial-defect-inspection/
 │   │   └── DefectDetector.cpp
 │   ├── dao/                DAO 层，Qt SQL 数据库连接与参数化查询
 │   ├── model/              各层传递的 C++ 数据结构
-│   └── simulator/          产线输入模拟器
+│   └── simulator/          双线程虚拟产线、配置读取和 CSV 统计
+├── examples/               可运行的工况示例和工业模型配置模板
 ├── models/                 本地 ONNX 模型，模型权重不入库
 ├── sql/
 │   ├── schema.sql          六张业务表、约束和索引
 │   └── seed.sql            测试库样例
 ├── docs/er.md              Mermaid E-R 图源码
 ├── docs/detector.md        推理接口、模型格式与性能说明
+├── docs/simulator.md       模拟器执行方法与边缘设备压测方案
 ├── tests/
 │   ├── main_test.cpp       单图命令行示例
 │   ├── test_detector.cpp   推理回归测试
+│   ├── test_simulator.cpp  扰动、过载、取消和统计测试
 │   ├── fixtures/           小型 ONNX 测试图
 │   └── check_schema.sh     数据库正反例测试
 └── .github/workflows/check.yml
 ```
 
-UI 调用 Service，Service 通过 DAO 读写数据库。后续推理使用 `QThread`，调用 `worker->moveToThread(thread)`，在工作线程创建并使用推理会话，通过队列信号把结果交给 UI。跨线程传递图像时明确由谁持有像素缓冲区，避免采集端覆盖正在推理的帧。
+UI 调用 Service，Service 通过 DAO 读写数据库。虚拟产线在 `QThread::run()` 中创建并使用推理会话，另由相机线程向限长队列提交图像。UI 可连接 `finished` 信号读取报告。
 
 DAO 在使用连接的线程内创建、使用和释放专属 `QSqlDatabase` 连接。所有外部输入值通过 `QSqlQuery::prepare()` 和 `bindValue()` 绑定。动态排序字段仅允许从固定列表选择。数据库连接参数放在本机环境变量或被忽略的本地配置文件中。
 

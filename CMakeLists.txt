@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 option(BUILD_GUI "构建 Qt 图形界面" ON)
+option(BUILD_SIMULATOR "构建 Qt Core 虚拟产线和压测程序" ${BUILD_GUI})
 
 # 在 Qt Creator 的 CMake 参数或命令行传入 -D变量名=路径。使用正斜杠。
 # 例如 D:/Qt/6.8.3/msvc2022_64、D:/opencv/build/x64/vc16/lib、
@@ -18,6 +19,9 @@ endif()
 
 if(BUILD_GUI)
     find_package(Qt6 REQUIRED COMPONENTS Widgets Charts Sql)
+endif()
+if(BUILD_SIMULATOR)
+    find_package(Qt6 REQUIRED COMPONENTS Core)
 endif()
 find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs dnn)
 if(NOT OpenCV_VERSION_MAJOR EQUAL 4)
@@ -41,13 +45,23 @@ set_target_properties(ONNXRuntime::Runtime PROPERTIES
     IMPORTED_LOCATION "${ONNXRUNTIME_LIBRARY}"
     INTERFACE_INCLUDE_DIRECTORIES "${ONNXRUNTIME_INCLUDE_DIR}")
 
-# 核心库和命令行目标不链接 Qt。关闭 BUILD_GUI 后也无需安装 Qt SDK。
+# 仅构建核心库和单图程序时同时关闭 BUILD_GUI、BUILD_SIMULATOR，无需安装 Qt。
 add_library(defect_detector STATIC src/core/DefectDetector.h src/core/DefectDetector.cpp)
 target_include_directories(defect_detector PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src" ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(defect_detector PUBLIC ${OpenCV_LIBS} PRIVATE ONNXRuntime::Runtime)
 add_executable(main_test tests/main_test.cpp)
 target_link_libraries(main_test PRIVATE defect_detector)
+
+if(BUILD_SIMULATOR)
+    add_library(virtual_line STATIC
+        src/simulator/VirtualLineSimulator.h src/simulator/VirtualLineSimulator.cpp
+        src/simulator/BenchmarkPlan.cpp
+        src/simulator/BenchmarkReport.h src/simulator/BenchmarkReport.cpp)
+    target_link_libraries(virtual_line PUBLIC Qt6::Core defect_detector)
+    add_executable(line_benchmark src/simulator/main_benchmark.cpp)
+    target_link_libraries(line_benchmark PRIVATE virtual_line)
+endif()
 
 if(BUILD_GUI)
     add_executable(DefectInspection WIN32 src/main.cpp)
@@ -62,7 +76,7 @@ if(WIN32)
         HINTS "${_ort_libdir}" "${_ort_libdir}/../bin"
               "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/bin")
     if(ONNXRUNTIME_DLL)
-        # 三个程序使用同一配置的输出目录，依赖库构建后只复制一次 DLL。
+        # 同一配置的程序共用输出目录，依赖库构建后只复制一次 DLL。
         add_custom_command(TARGET defect_detector POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${ONNXRUNTIME_DLL}" "$<TARGET_FILE_DIR:defect_detector>"
@@ -81,13 +95,20 @@ if(BUILD_TESTING)
     add_executable(test_detector tests/test_detector.cpp)
     target_link_libraries(test_detector PRIVATE defect_detector)
     set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+    if(BUILD_SIMULATOR)
+        add_executable(test_simulator tests/test_simulator.cpp)
+        target_link_libraries(test_simulator PRIVATE virtual_line)
+        add_test(NAME simulator COMMAND test_simulator "${fixtures}")
+        set_tests_properties(simulator PROPERTIES TIMEOUT 45)
+    endif()
     add_test(NAME detector COMMAND test_detector "${fixtures}")
     set_tests_properties(detector PROPERTIES FIXTURES_SETUP input_image)
     add_test(NAME single_image COMMAND main_test "${fixtures}/v8.onnx" fixture.png marked.png scratch dent)
     set_tests_properties(single_image PROPERTIES FIXTURES_REQUIRED input_image PASS_REGULAR_EXPRESSION "detections=3")
 endif()
 
-foreach(target IN ITEMS defect_detector main_test test_detector DefectInspection)
+foreach(target IN ITEMS defect_detector main_test test_detector DefectInspection
+                        virtual_line line_benchmark test_simulator)
     if(TARGET ${target})
         if(MSVC)
             target_compile_options(${target} PRIVATE /utf-8 /W4)
