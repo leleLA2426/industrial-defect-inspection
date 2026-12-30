@@ -284,6 +284,35 @@ std::vector<DetectionResult> DefectDetector::detect(const cv::Mat& bgr, Inferenc
     return result;
 }
 
+std::vector<DetectionResult> DefectDetector::applyNms(std::vector<DetectionResult> candidates,
+                                                      float iouThreshold)
+{
+    if (!(iouThreshold >= 0.f && iouThreshold <= 1.f))
+        throw std::invalid_argument("NMS 阈值必须在 [0,1] 内");
+    if (candidates.empty()) return {};
+
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const auto& a, const auto& b) { return a.confidence > b.confidence; });
+    std::vector<bool> removed(candidates.size(), false);
+    std::vector<DetectionResult> kept;
+    kept.reserve(candidates.size());
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        if (removed[i]) continue;
+        const auto& current = candidates[i];
+        if (current.box.width <= 0 || current.box.height <= 0) continue;
+        kept.push_back(current);
+        const cv::Rect2d boxA(current.box);
+        for (size_t j = i + 1; j < candidates.size(); ++j) {
+            if (!removed[j] && candidates[j].classId == current.classId &&
+                candidates[j].box.width > 0 && candidates[j].box.height > 0 &&
+                iou(boxA, cv::Rect2d(candidates[j].box)) > iouThreshold) {
+                removed[j] = true;
+            }
+        }
+    }
+    return kept;
+}
+
 void DefectDetector::drawDetections(cv::Mat& bgr, const std::vector<DetectionResult>& results)
 {
     checkImage(bgr);

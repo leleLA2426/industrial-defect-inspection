@@ -56,6 +56,11 @@ public:
     // 只读借用 CV_8UC3 图像。返回按置信度降序排列的有效框，无缺陷时返回空数组。
     std::vector<DetectionResult> detect(const cv::Mat& bgr, InferenceMetrics& metrics);
 
+    // 按类别贪心非极大值抑制（NMS）：按置信度降序保留，仅抑制同类别且 IoU 严格大于阈值的重叠框。
+    // 跨类别重叠框保留；空输入返回空数组；阈值不在 [0, 1] 时抛出 std::invalid_argument。
+    static std::vector<DetectionResult> applyNms(std::vector<DetectionResult> candidates,
+                                                 float iouThreshold);
+
     // 原地修改传入图像的像素。需要保留原图时，调用方先用 clone() 深拷贝。
     static void drawDetections(cv::Mat& bgr, const std::vector<DetectionResult>& results);
 

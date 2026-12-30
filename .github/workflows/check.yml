@@ -52,3 +52,17 @@ jobs:
           INSPECTION_DB_USER: ci_user
           INSPECTION_DB_PASSWORD: ephemeral_ci_only
         run: ./build/test_services_mysql
+      - name: Qt Test end-to-end MySQL 8.0 pipeline integration
+        env:
+          MYSQL_PWD: ephemeral_ci_only
+          MYSQL_TCP_PORT: ${{ job.services.mysql.ports[3306] }}
+          QT_QPA_PLATFORM: offscreen
+          INSPECTION_TEST_FIXTURES: "1"
+          INSPECTION_DB_HOST: 127.0.0.1
+          INSPECTION_DB_PORT: ${{ job.services.mysql.ports[3306] }}
+          INSPECTION_DB_USER: ci_user
+          INSPECTION_DB_PASSWORD: ephemeral_ci_only
+        run: |
+          mysql -h 127.0.0.1 -u ci_user industrial_inspection -e "SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS alert_log, defect_record, detection_task, production_line, operation_log, sys_user; SET FOREIGN_KEY_CHECKS=1;"
+          mysql -h 127.0.0.1 -u ci_user < sql/schema.sql
+          ./build/qtest_integration -v2

@@ -2,7 +2,7 @@
 
 [![构建和数据库验证](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml/badge.svg)](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml)
 
-本科软件工程实践项目。当前已完成全部核心工程模块：MySQL 8.0 / SQLite 建表脚本、[单图推理引擎](docs/detector.md)、[双线程虚拟产线压测](docs/simulator.md)、[数据库与三层业务服务](docs/services.md) 以及 [Qt 5.12 桌面端完整六页界面](docs/desktop.md)（登录、实时检测、虚拟模拟压测、缺陷追溯与复核、良率统计看板、产线与任务管理、系统与日志管理）。
+本科软件工程实践项目。当前已完成全部核心工程模块：MySQL 8.0 / SQLite 建表脚本、[单图推理引擎](docs/detector.md)、[双线程虚拟产线压测](docs/simulator.md)、[数据库与三层业务服务](docs/services.md)、[Qt 5.12 桌面端完整六页界面](docs/desktop.md) 以及 [Qt Test 单元测试与端到端集成测试报告](docs/testing.md)。
 
 ## 工程目录
 
@@ -45,6 +45,7 @@ industrial-defect-inspection/
 ├── docs/simulator.md       模拟器执行方法与边缘设备压测方案
 ├── docs/services.md        连接配置、角色权限、事务和业务接口
 ├── docs/desktop.md         桌面端界面架构、线程解耦与启动说明
+├── docs/testing.md         Qt Test 单元/集成测试与课程报告 4.3 节测试用例表
 ├── tests/
 │   ├── main_test.cpp       单图命令行示例
 │   ├── test_detector.cpp   推理回归测试
@@ -53,6 +54,8 @@ industrial-defect-inspection/
 │   ├── test_services_mysql.cpp  隔离 MySQL 8.0 集成测试
 │   ├── test_sqlite.cpp     本地 SQLite 认证、入库、复核与统计测试
 │   ├── test_ui.cpp         桌面端离线演示与 SQLite 端到端界面测试
+│   ├── qtest_units.cpp     Qt Test 单元测试（登录认证、NMS 边界、缺陷 DAO）
+│   ├── qtest_integration.cpp Qt Test 端到端集成测试（推图→推理→告警→入库→看板）
 │   ├── fixtures/           小型 ONNX 测试图与演示样件模型
 │   └── check_schema.sh     数据库正反例测试
 └── .github/workflows/check.yml
