@@ -1,0 +1,24 @@
+name: Build and database checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 6, QMYSQL and OpenCV 4
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qt6-base-dev qt6-charts-dev libqt6opengl6-dev libqt6sql6-mysql libopencv-dev
+      - name: Download ONNX Runtime CPU
+        run: |
+          curl -fLsS --retry 3 https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-x64-1.23.2.tgz -o "$RUNNER_TEMP/ort.tgz"
+          echo "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b  $RUNNER_TEMP/ort.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/ort.tgz" -C "$RUNNER_TEMP"
+      - name: Build and check runtime libraries
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DONNXRUNTIME_ROOT="$RUNNER_TEMP/onnxruntime-linux-x64-1.23.2"
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
