@@ -2,7 +2,7 @@
 
 [真实钢材检测实验与数据准备](docs/neu.md) 支持在实时检测与模拟压测页面直接选择 NEU-DET 和已训练的 YOLOv8s。
 
-[Windows 打包与启动](docs/windows.md) · [报告图表来源与指标复核](docs/experiment-review.md)
+[中文使用说明书](docs/user-guide.md) · [Windows 打包与启动](docs/windows.md) · [报告图表来源与指标复核](docs/experiment-review.md)
 
 [![构建和数据库验证](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml/badge.svg)](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml)
 
