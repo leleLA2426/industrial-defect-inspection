@@ -9,6 +9,10 @@
 #include <optional>
 
 namespace ui {
+// 以下顺序取自固定版本 ONNX 的 names 元数据，不能按中文标签排序。
+inline QString steelLabels() { return "crazing,inclusion,patches,pitted_surface,rolled-in_scale,scratches"; }
+bool steelAvailable();
+QString steelPath(const QString& relative);
 // 未持有会话时仅使用独立演示数据，不能调用受保护业务。
 struct Identity {
     std::optional<Session> session;

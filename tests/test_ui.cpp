@@ -122,6 +122,17 @@ int main(int argc, char** argv) try
         check(child<QLabel>(window, "thresholdValue")->text().contains("99"), "阈值未联动");
         stop->click();
         waitFor([&] { return start->isEnabled() && !stop->isEnabled(); }, "演示停止检测超时");
+        if (ui::steelAvailable()) {
+            auto* source=child<QComboBox>(window,"liveSource");
+            source->setCurrentIndex(3);
+            check(child<QSlider>(window,"threshold")->value()==25,"钢材模型阈值错误");
+            start->click();
+            waitFor([&]{ return count->text().toInt()>=3; },"钢材模型推理失败");
+            capture(window,"steel");
+            stop->click();
+            waitFor([&]{ return start->isEnabled(); },"钢材模型停止超时");
+            source->setCurrentIndex(0);
+        }
 
         child<QPushButton>(window, "navStats")->click();
         check(pages->currentIndex() == 3, "看板导航失败");

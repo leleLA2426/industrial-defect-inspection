@@ -1,0 +1,18 @@
+{
+  "dataset": "../data/neu/images",
+  "output": "../out/neu",
+  "classes": ["crazing","inclusion","patches","pitted_surface","rolled-in_scale","scratches"],
+  "confidence": 0.25, "nms": 0.45, "seed": 42, "capacity": 2, "repeats": 1, "warmup": 5,
+  "runs": [
+    {"name":"cpu4","model":"../models/neu-steel.onnx","threads":4},
+    {"name":"cpu1","model":"../models/neu-steel.onnx","threads":1},
+    {"name":"cpu2","model":"../models/neu-steel.onnx","threads":2},
+    {"name":"cpu8","model":"../models/neu-steel.onnx","threads":8},
+    {"name":"fps15","model":"../models/neu-steel.onnx","threads":4,"fps":15},
+    {"name":"fps30","model":"../models/neu-steel.onnx","threads":4,"fps":30},
+    {"name":"fps60","model":"../models/neu-steel.onnx","threads":4,"fps":60},
+    {"name":"noise","model":"../models/neu-steel.onnx","threads":4,"noiseSigma":12},
+    {"name":"dark","model":"../models/neu-steel.onnx","threads":4,"brightness":-35,"contrast":0.85},
+    {"name":"blur","model":"../models/neu-steel.onnx","threads":4,"blurLength":9}
+  ]
+}

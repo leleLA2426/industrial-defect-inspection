@@ -1,6 +1,8 @@
 #include "UiKit.h"
 #include "dao/DBManager.h"
 #include <QFile>
+#include <QDir>
+#include <QFileInfo>
 #include <QPainter>
 #include <QPainterPath>
 #include <stdexcept>
@@ -8,6 +10,16 @@
 static void loadAssets() { Q_INIT_RESOURCE(ui_assets); }
 
 namespace ui {
+QString steelPath(const QString& relative)
+{
+    return QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(relative);
+}
+
+bool steelAvailable()
+{
+    return QFileInfo(steelPath("models/neu-steel.onnx")).isFile() &&
+           QFileInfo(steelPath("data/neu/images/scratches_300.jpg")).isFile();
+}
 void releaseConnection() { DBManager::instance().closeCurrentThread(); }
 
 void applyStyle(QApplication& app)

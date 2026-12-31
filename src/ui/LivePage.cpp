@@ -125,6 +125,8 @@ LivePage::LivePage(ui::Identity identity) : id_(std::move(identity))
     panel->addWidget(ui::label("检测配置","section"));
     line_=new QComboBox; task_=new QComboBox; source_=new QComboBox;
     source_->addItems({"内置轴承样件","图片文件夹…","相机 0"});
+    source_->setObjectName("liveSource");
+    if (ui::steelAvailable()) source_->addItem("NEU 钢材缺陷集");
     for (auto* box:{line_,task_,source_}) {
         box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         auto* field=new QHBoxLayout;
@@ -186,7 +188,34 @@ LivePage::LivePage(ui::Identity identity) : id_(std::move(identity))
     });
     connect(model_,&QPushButton::clicked,this,[this]{
         auto path=QFileDialog::getOpenFileName(this,"选择检测模型",{},"ONNX (*.onnx)");
-        if (!path.isEmpty()) { path_=path; updateControls(); }
+        if (!path.isEmpty()) {
+            path_=path;
+            if (QFileInfo(path).fileName()=="neu-steel.onnx") {
+                classes_->setText(ui::steelLabels()); format_->setCurrentIndex(0);
+                slider_->setValue(25);
+            }
+            updateControls();
+        }
+    });
+    connect(source_,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](int index){
+        if (!id_.session) {
+            line_->setItemText(0,index==3 ? "02   钢材检测线" : "01   轴承装配线");
+            task_->setItemText(0,index==3 ? "热轧钢材表面检测" : "轴承外观检测");
+        }
+        if (index==3) {
+            // 使用本地测试集时恢复训练类别顺序，防止带入轴承示例的单类标签。
+            path_=ui::steelPath("models/neu-steel.onnx");
+            classes_->setText(ui::steelLabels());
+            classes_->setCursorPosition(0);
+            classes_->setToolTip(ui::steelLabels());
+            format_->setCurrentIndex(0); slider_->setValue(25);
+            save_->setChecked(false);
+            image_->setFrame(QImage(ui::steelPath("data/neu/images/scratches_300.jpg")),{});
+        } else if (index==0 || (!id_.session && QFileInfo(path_).fileName()=="neu-steel.onnx")) {
+            selectTask(task_->currentIndex());
+            if (index==0) image_->setFrame(rgbImage(samplePart(false)),{});
+        }
+        updateControls();
     });
     connect(source_,QOverload<int>::of(&QComboBox::activated),this,[this](int index){
         if(index==LiveConfig::Folder) {
@@ -200,7 +229,7 @@ LivePage::LivePage(ui::Identity identity) : id_(std::move(identity))
     connect(line_,QOverload<int>::of(&QComboBox::currentIndexChanged),this,&LivePage::loadTasks);
     updateControls();
     ui::async(this,[]{return rgbImage(samplePart(false));},[this](const QImage& img,const QString&){
-        if (!worker_ && count_->text()=="0") image_->setFrame(img,{});
+        if (!worker_ && source_->currentIndex()==0 && count_->text()=="0") image_->setFrame(img,{});
     });
     if(!id_.session) line_->addItem("01   轴承装配线");
     else ui::async(this,[s=*id_.session]{return TaskService().lines(s);},
@@ -251,6 +280,15 @@ void LivePage::selectTask(int index)
 {
     const auto item=tasks_.value(index);
     path_=item.modelPath.isEmpty() ? QString() : locate(item.modelPath);
+    if (source_->currentIndex()==3) {
+        QSignalBlocker guard(source_);
+        source_->setCurrentIndex(0);
+    }
+    const auto modelName=QFileInfo(path_).fileName();
+    if (modelName=="neu-steel.onnx" || modelName=="inspection_sample.onnx") {
+        classes_->setText(modelName=="neu-steel.onnx" ? ui::steelLabels() : "scratch");
+        format_->setCurrentIndex(0);
+    }
     slider_->setValue(qRound(100*item.thresholds.confidence));
     save_->setChecked(false);
     status({});
@@ -268,6 +306,7 @@ void LivePage::updateControls()
     format_->setEnabled(idle);
     const auto item=tasks_.value(task_->currentIndex());
     const bool bound=id_.session && item.status=="RUNNING" && item.id &&
+        (source_->currentIndex()!=3 || id_.mode=="SQLite") &&
         path_==locate(item.modelPath) && UserService::allows(id_.user.role,Permission::Record);
     if (!bound) save_->setChecked(false);
     save_->setEnabled(idle && bound);
@@ -282,12 +321,14 @@ void LivePage::updateControls()
 void LivePage::start()
 {
     LiveConfig c;
-    c.source=LiveConfig::Source(source_->currentIndex());
-    c.folder=folder_; c.model=path_; c.sample=samplePart;
+    const bool steel=source_->currentIndex()==3;
+    c.source=steel ? LiveConfig::Folder : LiveConfig::Source(source_->currentIndex());
+    c.folder=steel ? ui::steelPath("data/neu/images") : folder_;
+    c.model=path_; c.sample=samplePart;
     auto labels=classes_->text().replace("，",",").split(',',QString::SkipEmptyParts);
     for (const auto& l:labels) c.detector.classNames.push_back(l.trimmed().toStdString());
     c.detector.format=YoloFormat(format_->currentIndex());
-    c.detector.intraOpNumThreads=2;
+    c.detector.intraOpNumThreads=steel ? 4 : 2;
     const auto task=tasks_.at(task_->currentIndex());
     c.detector.nmsThreshold=float(task.thresholds.nms);
     if (save_->isChecked()) { c.writer=id_.session; c.task=task.id; }

@@ -135,6 +135,7 @@ SimulatePage::SimulatePage(ui::Identity identity)
     datasetMode_ = new QComboBox;
     datasetMode_->setObjectName("simDataset");
     datasetMode_->addItems({"内置轴承样图集", "自定义图片目录…"});
+    if (ui::steelAvailable()) datasetMode_->addItem("NEU 钢材缺陷集");
     form->addRow(ui::label("测试集", "muted"), datasetMode_);
 
     modelBtn_ = ui::button("选择模型", "simModel");
@@ -295,7 +296,21 @@ SimulatePage::SimulatePage(ui::Identity identity)
         const QString picked = QFileDialog::getOpenFileName(this, "选择 ONNX 模型", {}, "ONNX (*.onnx)");
         if (!picked.isEmpty()) {
             modelPath_ = picked;
+            if (QFileInfo(picked).fileName()=="neu-steel.onnx") {
+                classes_->setText(ui::steelLabels());
+                format_->setCurrentIndex(0);
+            }
             updateControls();
+        }
+    });
+    connect(datasetMode_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
+        if (index==0 || index==2) {
+            modelPath_=index==2 ? ui::steelPath("models/neu-steel.onnx") : locateAsset("models/inspection_sample.onnx");
+            classes_->setText(index==2 ? ui::steelLabels() : "scratch");
+            repeats_->setValue(index==2 ? 1 : 4);
+            format_->setCurrentIndex(0);
+            updateControls();
+            updatePreview();
         }
     });
     connect(datasetMode_, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
@@ -359,7 +374,14 @@ void SimulatePage::updateControls()
 void SimulatePage::updatePreview()
 {
     const Disturbance d{noise_->value(), contrast_->value(), brightness_->value(), blur_->currentData().toInt()};
-    const cv::Mat base = samplePart(true);
+    cv::Mat base;
+    if (datasetMode_->currentIndex()==2) {
+        QFile file(ui::steelPath("data/neu/images/scratches_300.jpg"));
+        if (!file.open(QIODevice::ReadOnly)) return;
+        auto bytes=file.readAll();
+        base=cv::imdecode(cv::Mat(1,bytes.size(),CV_8U,bytes.data()),cv::IMREAD_COLOR);
+        if (base.empty()) return;
+    } else base=samplePart(true);
     const cv::Mat dist = applyDisturbance(base, d, 42);
     preview_->setImages(matToImage(base), matToImage(dist));
 }
@@ -383,7 +405,8 @@ void SimulatePage::startBenchmark()
     showError({});
     try {
         BenchmarkPlan plan;
-        plan.dataset = datasetMode_->currentIndex() == 1 && !customDataset_.isEmpty()
+        plan.dataset = datasetMode_->currentIndex()==2 ? ui::steelPath("data/neu/images") :
+            datasetMode_->currentIndex() == 1 && !customDataset_.isEmpty()
             ? customDataset_ : ensureBuiltinDataset();
         if (!outputRoot_ || !outputRoot_->isValid()) {
             outputRoot_ = std::make_unique<QTemporaryDir>();
@@ -401,6 +424,10 @@ void SimulatePage::startBenchmark()
         if (det.classNames.empty()) throw std::invalid_argument("请至少输入一个类别名称");
         det.format = YoloFormat(format_->currentIndex());
         det.intraOpNumThreads = 2;
+        if (datasetMode_->currentIndex()==2) {
+            det.intraOpNumThreads=4;
+            det.confidenceThreshold=0.25f;
+        }
 
         BenchmarkRun baseline;
         baseline.name = "基线工况";
