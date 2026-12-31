@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUuid>
@@ -84,6 +85,8 @@ void LiveInspection::inspect()
         else if (config_.source==LiveConfig::Folder) {
             if (count>=files.size()) break;
             path=files[count];
+            frame.fileName=QFileInfo(path).fileName();
+            frame.totalFiles=files.size();
             frame.bgr=readImage(path);
         } else camera.read(frame.bgr);
         if (frame.bgr.empty()) throw std::runtime_error("采集失败或图像损坏");

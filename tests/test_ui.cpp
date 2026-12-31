@@ -128,6 +128,7 @@ int main(int argc, char** argv) try
             check(child<QSlider>(window,"threshold")->value()==25,"钢材模型阈值错误");
             start->click();
             waitFor([&]{ return count->text().toInt()>=3; },"钢材模型推理失败");
+            check(child<QLabel>(window,"liveFile")->text().contains("/ 360"),"缺少钢材回放进度");
             capture(window,"steel");
             stop->click();
             waitFor([&]{ return start->isEnabled(); },"钢材模型停止超时");

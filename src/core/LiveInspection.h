@@ -19,6 +19,8 @@ struct LiveFrame {
     std::vector<DetectionResult> results;
     InferenceMetrics times;
     int count = 0, rejected = 0;
+    QString fileName;
+    int totalFiles = 0;
     double fps = 0;
 };
 

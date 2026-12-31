@@ -7,6 +7,7 @@
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLineEdit>
+#include <QMap>
 #include <QPainter>
 #include <QPainterPath>
 #include <QSlider>
@@ -72,7 +73,12 @@ private:
             const QColor color("#f0443e");
             p.setPen(QPen(color,2.5));
             p.drawRect(box);
-            const QString name=d.className=="scratch" ? "划痕" : QString::fromStdString(d.className);
+            // 仅翻译屏幕文字。数据库保存原始模型类别，便于与 XML 标注精确匹配。
+            const auto raw=QString::fromStdString(d.className);
+            static const QMap<QString,QString> chinese{{"scratch","划痕"},{"scratches","划痕"},
+                {"crazing","龟裂"},{"inclusion","夹杂"},{"patches","斑块"},
+                {"pitted_surface","麻点"},{"rolled-in_scale","轧入氧化皮"}};
+            const auto name=chinese.value(raw,raw);
             const auto text=name + "  " + QString::number(d.confidence*100,'f',1)+"%";
             const int w=p.fontMetrics().horizontalAdvance(text)+16;
             QRect badge(qBound(0,int(box.x()-1),qMax(0,width()-w)),qMax(0,int(box.y())-26),w,26);
@@ -103,6 +109,10 @@ LivePage::LivePage(ui::Identity identity) : id_(std::move(identity))
     auto* top=new QHBoxLayout;
     top->addWidget(ui::label("检测画面","section"));
     top->addStretch();
+    file_=ui::label("","muted");
+    file_->setObjectName("liveFile");
+    file_->setStyleSheet("font-size:13px;color:#61728b");
+    top->addWidget(file_);
     status_=ui::label("待机","badge");
     top->addWidget(status_);
     preview->addLayout(top);
@@ -168,6 +178,10 @@ LivePage::LivePage(ui::Identity identity) : id_(std::move(identity))
     save_->setObjectName("save");
     save_->setVisible(id_.session && UserService::allows(id_.user.role,Permission::Record));
     panel->addWidget(save_);
+    notice_=ui::label("NEU-DET 只有缺陷样本。未检出表示模型没有报出缺陷，不能据此推算产线良率。","badge");
+    notice_->setWordWrap(true);
+    notice_->hide();
+    panel->addWidget(notice_);
     warning_=ui::label("","error");
     warning_->setWordWrap(true); warning_->hide();
     panel->addWidget(warning_);
@@ -200,6 +214,7 @@ LivePage::LivePage(ui::Identity identity) : id_(std::move(identity))
         }
     });
     connect(source_,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](int index){
+        file_->clear();
         if (!id_.session) {
             line_->setItemText(0,index==3 ? "02   钢材检测线" : "01   轴承装配线");
             task_->setItemText(0,index==3 ? "热轧钢材表面检测" : "轴承外观检测");
@@ -213,9 +228,9 @@ LivePage::LivePage(ui::Identity identity) : id_(std::move(identity))
             format_->setCurrentIndex(0); slider_->setValue(25);
             save_->setChecked(false);
             image_->setFrame(QImage(ui::steelPath("data/neu/images/scratches_300.jpg")),{});
-        } else if (index==0 || (!id_.session && QFileInfo(path_).fileName()=="neu-steel.onnx")) {
+        } else if (index==0) {
             selectTask(task_->currentIndex());
-            if (index==0) image_->setFrame(rgbImage(samplePart(false)),{});
+            image_->setFrame(rgbImage(samplePart(false)),{});
         }
         updateControls();
     });
@@ -321,6 +336,7 @@ void LivePage::selectTask(int index)
 
 void LivePage::updateControls()
 {
+    notice_->setVisible(source_->currentIndex()==3);
     const bool idle=!worker_ && !loading_;
     line_->setEnabled(idle);
     task_->setEnabled(idle);
@@ -331,11 +347,11 @@ void LivePage::updateControls()
     const auto item=tasks_.value(task_->currentIndex());
     const bool bound=id_.session && item.status=="RUNNING" && item.id &&
         line_->currentData(Qt::UserRole+1).toString()=="RUNNING" &&
-        (source_->currentIndex()!=3 || id_.mode=="SQLite") &&
+        (id_.mode=="SQLite" || (source_->currentIndex()!=3 && source_->currentIndex()!=0)) &&
         path_==locate(item.modelPath) && UserService::allows(id_.user.role,Permission::Record);
     if (!bound) save_->setChecked(false);
     save_->setEnabled(idle && bound);
-    save_->setToolTip("仅运行中的绑定任务可写入。更换模型后只预览。");
+    save_->setToolTip("只写入运行中的产线与绑定任务。内置样件和钢材测试集仅允许写入 SQLite。");
     model_->setText(path_.isEmpty() ? "载入模型" :
         model_->fontMetrics().elidedText(QFileInfo(path_).fileName(),Qt::ElideMiddle,248));
     model_->setToolTip(path_);
@@ -359,6 +375,7 @@ void LivePage::start()
     if (save_->isChecked()) { c.writer=id_.session; c.task=task.id; }
     status({});
     status_->setText("加载中");
+    file_->clear();
     count_->setText("0"); good_->setText("0"); bad_->setText("0"); yield_->setText("—");
     fps_->setText("—"); latency_->setText("—");
     worker_=new LiveInspection(std::move(c),[this](LiveFrame frame){
@@ -375,7 +392,8 @@ void LivePage::start()
         worker_->wait();
         const auto message=worker_->errorAfterWait();
         worker_->deleteLater(); worker_=nullptr;
-        status_->setText(message.isEmpty() ? "已停止" : "检测异常");
+        status_->setText(!message.isEmpty() ? "检测异常" :
+            (stop_->isEnabled() && !file_->text().isEmpty() ? "已完成" : "已停止"));
         status(message);
         updateControls();
         if (!message.isEmpty()) {
@@ -389,6 +407,10 @@ void LivePage::start()
 
 void LivePage::display(LiveFrame frame)
 {
+    if (frame.totalFiles) {
+        file_->setText(QString("%1    %2 / %3").arg(file_->fontMetrics().elidedText(
+            frame.fileName,Qt::ElideMiddle,172)).arg(frame.count).arg(frame.totalFiles));
+    }
     if (stop_->isEnabled()) status_->setText("检测中");
     count_->setText(QString::number(frame.count));
     bad_->setText(QString::number(frame.rejected));

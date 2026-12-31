@@ -34,4 +34,5 @@ private:
     QCheckBox* save_;
     QSlider* slider_;
     QLabel *status_, *warning_, *fps_, *latency_, *count_, *good_, *bad_, *yield_;
+    QLabel *file_, *notice_;
 };
