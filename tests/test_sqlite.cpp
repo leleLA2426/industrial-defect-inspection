@@ -54,7 +54,22 @@ int main(int argc, char** argv) try
     tasks.editDraft(actor, {task2, line2, "LOCAL-T02", "端面外观检测", "models/inspection_sample.onnx", "DRAFT", {}});
     tasks.changeStatus(actor, task2, "DRAFT", "RUNNING");
     tasks.changeStatus(actor, task2, "RUNNING", "PAUSED");
+    // 复用暂停前已启动的写入线程，不能只在构建线程时检查一次状态。
+    data.taskId=task2;
+    data.sampleNo=1;
+    auto blocked=[&] {
+        try { service.saveAsync(actor,data).get(); }
+        catch (const std::logic_error&) { return true; }
+        return false;
+    };
+    if (!blocked()) throw std::runtime_error("暂停后仍可写入");
+    tasks.changeStatus(actor, task2, "PAUSED", "RUNNING");
+    service.saveAsync(actor,data).get();
+    ++data.sampleNo;
+    tasks.changeStatus(actor, task2, "RUNNING", "PAUSED");
     tasks.changeStatus(actor, task2, "PAUSED", "FINISHED");
+    if (!blocked() || tasks.nextSample(actor,task2)!=2)
+        throw std::runtime_error("结束后仍可写入或样本序号发生变化");
     if (tasks.lines(actor).size() != 2 || tasks.tasks(actor, line2).first().status != "FINISHED") return 6;
 
     AlertService alerts;

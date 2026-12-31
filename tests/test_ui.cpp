@@ -302,6 +302,12 @@ int main(int argc, char** argv) try
         waitFor([&] { return taskTable->model()->index(0, 5).data().toString() == "运行中"; },
                 "SQLite 启动任务状态未更新");
         capture(window, "tasks");
+        child<QPushButton>(window, "navLive")->click();
+        auto* liveLine=child<QComboBox>(window,"liveLine");
+        waitFor([&]{return liveLine->isEnabled() && liveLine->count()==2;},"实时页未刷新产线");
+        liveLine->setCurrentIndex(1);
+        waitFor([&]{return start->isEnabled() &&
+            child<QComboBox>(window,"liveTask")->currentText()=="端面外观检测";},"实时页未刷新任务");
 
         // 系统与日志管理页（管理员视角：3 个标签页全开）
         child<QPushButton>(window, "navSystem")->click();

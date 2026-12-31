@@ -6,9 +6,13 @@
 AlertRules AlertDao::lockRules(QSqlDatabase db, Id task, Id sample)
 {
     // 同一任务串行写入，允许相机丢帧造成的序号空缺，拒绝重复或迟到的旧样本。
-    auto q = sql::exec(db, "SELECT yield_threshold,yield_window,consecutive_limit "
-                           "FROM detection_task WHERE id=? FOR UPDATE", {task});
+    // 写入和状态切换共用任务行锁。每帧在事务内重查，避免旧页面持有过期状态。
+    auto q = sql::exec(db, "SELECT t.yield_threshold,t.yield_window,t.consecutive_limit,t.status,l.status "
+                           "FROM detection_task t JOIN production_line l ON l.id=t.line_id "
+                           "WHERE t.id=? FOR UPDATE", {task});
     if (!q.next()) throw std::invalid_argument("检测任务不存在");
+    if (q.value(3).toString()!="RUNNING" || q.value(4).toString()!="RUNNING")
+        throw std::logic_error("产线或任务已停止运行，当前帧未入库");
     AlertRules result{q.value(0).toDouble(), q.value(1).toLongLong(), q.value(2).toLongLong()};
     q.finish();
     auto latest = sql::exec(db, "SELECT sample_no FROM defect_record WHERE task_id=? "

@@ -61,6 +61,7 @@ MainWindow::MainWindow(const ui::Identity& id)
     auto* group = new QButtonGroup(this);
     auto* defects = new DefectReviewPage(id);
     auto* stats = new StatsPage(id);
+    auto* live = new LivePage(id);
     auto* tasks = new TaskPage(id);
     auto* system = new SystemPage(id);
     for (int i=0;i<names.size();++i) {
@@ -76,7 +77,7 @@ MainWindow::MainWindow(const ui::Identity& id)
         item->setCheckable(true); item->setChecked(i==0);
         group->addButton(item,i);
         nav->addWidget(item);
-        if (i==0) pages->addWidget(new LivePage(id));
+        if (i==0) pages->addWidget(live);
         else if (i==1) pages->addWidget(new SimulatePage(id));
         else if (i==2) pages->addWidget(defects);
         else if (i==3) pages->addWidget(stats);
@@ -86,6 +87,7 @@ MainWindow::MainWindow(const ui::Identity& id)
     connect(group,QOverload<int>::of(&QButtonGroup::buttonClicked),this,[=](int i){
         title->setText(names[i]);
         pages->setCurrentIndex(i);
+        if (i==0) live->refresh();
         if (i==2) defects->refresh();
         if (i==3) stats->refresh();
         if (i==4) tasks->refresh();

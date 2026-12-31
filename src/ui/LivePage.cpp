@@ -124,6 +124,8 @@ LivePage::LivePage(ui::Identity identity) : id_(std::move(identity))
     panel->setContentsMargins(19,16,19,17); panel->setSpacing(7);
     panel->addWidget(ui::label("检测配置","section"));
     line_=new QComboBox; task_=new QComboBox; source_=new QComboBox;
+    line_->setObjectName("liveLine");
+    task_->setObjectName("liveTask");
     source_->addItems({"内置轴承样件","图片文件夹…","相机 0"});
     source_->setObjectName("liveSource");
     if (ui::steelAvailable()) source_->addItem("NEU 钢材缺陷集");
@@ -232,10 +234,31 @@ LivePage::LivePage(ui::Identity identity) : id_(std::move(identity))
         if (!worker_ && source_->currentIndex()==0 && count_->text()=="0") image_->setFrame(img,{});
     });
     if(!id_.session) line_->addItem("01   轴承装配线");
-    else ui::async(this,[s=*id_.session]{return TaskService().lines(s);},
-        [this](const QVector<LineConfig>& lines,const QString& error){
-            if (!error.isEmpty() || lines.isEmpty()) { status(error.isEmpty() ? "尚未配置产线" : error); return; }
-            for (const auto& l:lines) line_->addItem(l.name,l.id);
+    else refresh();
+}
+
+void LivePage::refresh()
+{
+    if (!id_.session || worker_ || loading_) return;
+    loading_=true;
+    updateControls();
+    const auto previous=line_->currentData();
+    ui::async(this,[s=*id_.session]{return TaskService().lines(s);},
+        [this,previous](const QVector<LineConfig>& lines,const QString& error){
+            QSignalBlocker block(line_);
+            line_->clear();
+            loading_=false;
+            if (!error.isEmpty() || lines.isEmpty()) {
+                tasks_.clear(); task_->clear(); updateControls();
+                status(error.isEmpty() ? "尚未配置产线" : error);
+                return;
+            }
+            for (const auto& l:lines) {
+                line_->addItem(l.name,l.id);
+                line_->setItemData(line_->count()-1,l.status,Qt::UserRole+1);
+            }
+            line_->setCurrentIndex(qMax(0,line_->findData(previous)));
+            loadTasks();
         });
 }
 
@@ -254,10 +277,12 @@ void LivePage::status(QString text)
 void LivePage::loadTasks()
 {
     const auto apply=[this](const QVector<TaskConfig>& tasks,const QString& error){
+        const auto previous=task_->currentData();
         tasks_=tasks;
         QSignalBlocker guard(task_);
         task_->clear();
-        for (const auto& item:tasks) task_->addItem(item.name);
+        for (const auto& item:tasks) task_->addItem(item.name,item.id);
+        if (!tasks.isEmpty()) task_->setCurrentIndex(qMax(0,task_->findData(previous)));
         selectTask(task_->currentIndex());
         if (!error.isEmpty() || tasks.isEmpty()) status(error.isEmpty() ? "该产线没有检测任务" : error);
     };
@@ -265,13 +290,12 @@ void LivePage::loadTasks()
         apply({TaskConfig{0,0,"","轴承外观检测","models/inspection_sample.onnx","RUNNING",{}}},{});
         return;
     }
-    line_->setEnabled(false);
-    start_->setEnabled(false);
-    task_->setEnabled(false);
+    loading_=true;
+    updateControls();
     ui::async(this,[s=*id_.session,line=line_->currentData().toULongLong()]{
         return TaskService().tasks(s,line);
     },[=](const QVector<TaskConfig>& tasks,const QString& error){
-        line_->setEnabled(true);
+        loading_=false;
         apply(tasks,error);
     });
 }
@@ -297,7 +321,7 @@ void LivePage::selectTask(int index)
 
 void LivePage::updateControls()
 {
-    const bool idle=!worker_;
+    const bool idle=!worker_ && !loading_;
     line_->setEnabled(idle);
     task_->setEnabled(idle);
     source_->setEnabled(idle);
@@ -306,6 +330,7 @@ void LivePage::updateControls()
     format_->setEnabled(idle);
     const auto item=tasks_.value(task_->currentIndex());
     const bool bound=id_.session && item.status=="RUNNING" && item.id &&
+        line_->currentData(Qt::UserRole+1).toString()=="RUNNING" &&
         (source_->currentIndex()!=3 || id_.mode=="SQLite") &&
         path_==locate(item.modelPath) && UserService::allows(id_.user.role,Permission::Record);
     if (!bound) save_->setChecked(false);
@@ -315,7 +340,7 @@ void LivePage::updateControls()
         model_->fontMetrics().elidedText(QFileInfo(path_).fileName(),Qt::ElideMiddle,248));
     model_->setToolTip(path_);
     start_->setEnabled(idle && !path_.isEmpty() && task_->currentIndex()>=0);
-    stop_->setEnabled(!idle);
+    stop_->setEnabled(worker_!=nullptr);
 }
 
 void LivePage::start()
@@ -353,6 +378,10 @@ void LivePage::start()
         status_->setText(message.isEmpty() ? "已停止" : "检测异常");
         status(message);
         updateControls();
+        if (!message.isEmpty()) {
+            save_->setChecked(false);
+            save_->setEnabled(false);
+        }
     });
     updateControls();
     worker_->start();

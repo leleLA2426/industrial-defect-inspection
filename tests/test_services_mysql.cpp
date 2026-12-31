@@ -169,6 +169,9 @@ int main(int argc, char** argv) try
             input.detectedAt = to.addMSecs(123);
             input.inferenceMs = 12.345;
             input.detections = {{0,"scratch",0.65f,{1,2,3,4}}, {1,"dent",0.94f,{2,3,4,5}}};
+            tasks.changeStatus(admin,1,"RUNNING","PAUSED");
+            rejected([&]{ defects.saveAsync(reviewer,input).get(); });
+            tasks.changeStatus(admin,1,"PAUSED","RUNNING");
             auto first = defects.saveAsync(reviewer, input);
             auto duplicate = defects.saveAsync(reviewer, input);
             const auto id = first.get();

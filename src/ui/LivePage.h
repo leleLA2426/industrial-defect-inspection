@@ -14,7 +14,9 @@ class LivePage final : public QWidget {
 public:
     explicit LivePage(ui::Identity identity);
     ~LivePage() override;
+    void refresh();
 private:
+    bool loading_ = false;
     void loadTasks();
     void selectTask(int index);
     void updateControls();
