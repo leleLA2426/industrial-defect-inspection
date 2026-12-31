@@ -35,6 +35,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DONNXRUNTIME_ROOT="$RUNNER_TEMP/onnxruntime-linux-x64-1.23.2"
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure -E test_services_mysql
+          python3 tools/test_metrics.py
       - name: Check schema, fixtures and constraints
         env:
           MYSQL_PWD: ephemeral_ci_only

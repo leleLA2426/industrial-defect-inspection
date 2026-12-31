@@ -1,0 +1,9 @@
+{
+  "dataset": "../data/neu/images", "output": "../out/neu-capacity",
+  "classes": ["crazing","inclusion","patches","pitted_surface","rolled-in_scale","scratches"],
+  "confidence": 0.25, "nms": 0.45, "seed": 42, "capacity": 2, "repeats": 1, "warmup": 5,
+  "runs": [
+    {"name":"fps8","model":"../models/neu-steel.onnx","threads":4,"fps":8},
+    {"name":"cpu8fps15","model":"../models/neu-steel.onnx","threads":8,"fps":15}
+  ]
+}

@@ -95,6 +95,8 @@ if(BUILD_SIMULATOR)
     target_link_libraries(virtual_line PUBLIC Qt5::Core defect_detector)
     add_executable(line_benchmark src/simulator/main_benchmark.cpp)
     target_link_libraries(line_benchmark PRIVATE virtual_line)
+    add_executable(predict_neu tools/predict_neu.cpp)
+    target_link_libraries(predict_neu PRIVATE virtual_line)
 endif()
 
 if(BUILD_GUI)
@@ -178,7 +180,7 @@ if(BUILD_TESTING)
 endif()
 
 foreach(target IN ITEMS defect_detector main_test test_detector DefectInspection
-                        virtual_line line_benchmark test_simulator
+                        virtual_line line_benchmark test_simulator predict_neu
                         inspection_services test_service_units test_services_mysql test_sqlite
                         desktop_ui test_ui qtest_units qtest_integration)
     if(TARGET ${target})

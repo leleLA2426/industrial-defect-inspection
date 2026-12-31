@@ -13,6 +13,7 @@ CMakeUserPresets.json
 *.log
 *.sqlite*
 *.db
+__pycache__/
 /data/
 /third_party/
 *.onnx
