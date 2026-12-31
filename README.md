@@ -2,6 +2,8 @@
 
 [真实钢材检测实验与数据准备](docs/neu.md) 支持在实时检测与模拟压测页面直接选择 NEU-DET 和已训练的 YOLOv8s。
 
+[Windows 打包与启动](docs/windows.md) · [报告图表来源与指标复核](docs/experiment-review.md)
+
 [![构建和数据库验证](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml/badge.svg)](https://github.com/leleLA2426/industrial-defect-inspection/actions/workflows/check.yml)
 
 本科软件工程实践项目。当前已完成全部核心工程模块：MySQL 8.0 / SQLite 建表脚本、[单图推理引擎](docs/detector.md)、[双线程虚拟产线压测](docs/simulator.md)、[数据库与三层业务服务](docs/services.md)、[Qt 5.12 桌面端完整六页界面](docs/desktop.md) 以及 [Qt Test 单元测试与端到端集成测试报告](docs/testing.md)。
